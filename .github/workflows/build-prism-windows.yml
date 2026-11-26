@@ -7,6 +7,11 @@ on:
   pull_request:
     paths: ['eq/**', 'tools/windows/**', '.github/workflows/build-prism-windows.yml']
   workflow_dispatch:
+    inputs:
+      signed_aax_url:
+        description: 'Optional: URL of a zip with the PACE-signed Prism.aaxplugin. When set, the installer includes the AAX.'
+        required: false
+        default: ''
 
 jobs:
   windows:
@@ -62,6 +67,21 @@ jobs:
           5. Prism.exe is the standalone app, for a quick test without a DAW.
           "@ | Out-File -Encoding utf8 out/README.txt
 
+      - name: Use PACE-signed AAX
+        if: github.event_name == 'workflow_dispatch' && inputs.signed_aax_url != ''
+        shell: pwsh
+        env:
+          SIGNED_AAX_URL: ${{ inputs.signed_aax_url }}
+        run: |
+          Invoke-WebRequest -Uri $env:SIGNED_AAX_URL -OutFile signed-aax.zip
+          Remove-Item -Recurse -Force out/Prism.aaxplugin
+          Expand-Archive -Force signed-aax.zip signed-aax
+          $b = Get-ChildItem -Recurse -Directory signed-aax -Filter Prism.aaxplugin | Where-Object { Test-Path (Join-Path $_.FullName 'Contents/x64') } | Select-Object -First 1
+          if (-not $b) { Write-Error "No Prism.aaxplugin bundle in the zip"; exit 1 }
+          Copy-Item -Recurse $b.FullName out/Prism.aaxplugin
+          (Get-Content out/README.txt) -replace 'this AAX is not PACE-signed yet, so it loads only in Pro Tools Developer', 'this AAX is PACE-signed and loads in Pro Tools' | Set-Content -Encoding utf8 out/README.txt
+          "WITH_AAX=1" >> $env:GITHUB_ENV
+
       - name: Build installer
         id: installer
         shell: pwsh
@@ -69,7 +89,8 @@ jobs:
           $ver = (Select-String -Path CMakeLists.txt -Pattern 'project\(Prism VERSION ([0-9.]+)').Matches[0].Groups[1].Value
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; }
-          & $iscc /DPluginName=Prism /DPluginVersion=$ver "/DSourceDir=$(Resolve-Path out)" "/DOutputDir=$(Resolve-Path out)" "../tools/windows/installer.iss"
+          $aax = @(); if ($env:WITH_AAX -eq "1") { $aax = @("/DWithAax=1") }
+          & $iscc @aax /DPluginName=Prism /DPluginVersion=$ver "/DSourceDir=$(Resolve-Path out)" "/DOutputDir=$(Resolve-Path out)" "../tools/windows/installer.iss"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "version=$ver" >> $env:GITHUB_OUTPUT
 
@@ -89,7 +110,8 @@ jobs:
         run: |
           $ver = "${{ steps.installer.outputs.version }}"
           $tag = "prism-$ver-windows"
-          Compress-Archive -Force -Path out/Prism.aaxplugin -DestinationPath out/Prism-$ver-AAX-unwrapped.zip
+          $aaxName = if ($env:WITH_AAX -eq "1") { "AAX-signed" } else { "AAX-unwrapped" }
+          Compress-Archive -Force -Path out/Prism.aaxplugin -DestinationPath out/Prism-$ver-$aaxName.zip
           gh release view $tag 2>$null
           if ($LASTEXITCODE -ne 0) { gh release create $tag --prerelease --target $env:GITHUB_SHA --title "Prism $ver for Windows" --notes "Unsigned Windows build. Setup.exe installs the VST3. The AAX zip is not PACE-wrapped yet." }
-          gh release upload $tag out/Prism-$ver-Windows-Setup.exe out/Prism-$ver-AAX-unwrapped.zip --clobber
+          gh release upload $tag out/Prism-$ver-Windows-Setup.exe out/Prism-$ver-$aaxName.zip --clobber

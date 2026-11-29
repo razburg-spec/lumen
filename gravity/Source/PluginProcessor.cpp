@@ -24,6 +24,10 @@ GravityProcessor::GravityProcessor()
     mix         = apvts.getRawParameterValue (ParamID::mix);
     makeup      = apvts.getRawParameterValue (ParamID::makeup);
     autoGain    = apvts.getRawParameterValue (ParamID::autoGain);
+
+    // Gain reduction shown in the host's own mixer (Pro Tools: the bar next to the channel meter).
+    // Added after every other parameter and kept out of the saved state.
+    addParameter (hostGrMeter = new rba::GainReductionMeter());
 }
 
 bool GravityProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -111,6 +115,7 @@ void GravityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     }
 
     engine.process (main, keyPtr, currentParams());
+    hostGrMeter->setGainReductionDb (engine.meters.gainReductionDb.load());
 
     if (unlicensed)
         applyEvaluationGaps (main, numSamples);

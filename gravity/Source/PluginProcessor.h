@@ -1,4 +1,5 @@
 #pragma once
+#include <rba/GainReductionMeter.h>
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Parameters.h"
 #include "dsp/GravityEngine.h"
@@ -56,6 +57,7 @@ private:
     void applyEvaluationGaps (juce::AudioBuffer<float>&, int numSamples);
 
     GravityEngine engine;
+    rba::GainReductionMeter* hostGrMeter = nullptr;   // owned by the processor (addParameter)
     std::atomic<double> hostBpm { 120.0 };
 
     // Until Gravity is activated on this computer, the track passes unprocessed for 1.5 s every 40 s.

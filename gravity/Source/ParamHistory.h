@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <deque>
+#include <rba/GainReductionMeter.h>
 
 // Undo / redo for everything the user does in the plugin window: knob drags, switches, menus,
 // presets and Reset. Each finished gesture is one step; up to `maxSteps` are kept.
@@ -16,13 +17,15 @@ public:
     explicit ParamHistory (juce::AudioProcessor& p) : processor (p)
     {
         for (auto* param : processor.getParameters())
-            param->addListener (this);
+            if (! rba::isMeterParameter (*param))
+                param->addListener (this);
     }
 
     ~ParamHistory() override
     {
         for (auto* param : processor.getParameters())
-            param->removeListener (this);
+            if (! rba::isMeterParameter (*param))
+                param->removeListener (this);
     }
 
     bool canUndo() const { return ! undoStack.empty(); }
@@ -58,7 +61,7 @@ private:
     {
         Snapshot s;
         for (auto* param : processor.getParameters())
-            s.push_back (param->getValue());
+            s.push_back (rba::isMeterParameter (*param) ? 0.0f : param->getValue());   // host meters are outputs, not edits
         return s;
     }
 
@@ -69,6 +72,8 @@ private:
         for (int i = 0; i < params.size() && i < (int) s.size(); ++i)
         {
             auto* param = params[i];
+            if (rba::isMeterParameter (*param))
+                continue;
             if (std::abs (param->getValue() - s[(size_t) i]) > 1.0e-6f)
             {
                 param->beginChangeGesture();

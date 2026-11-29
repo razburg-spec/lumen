@@ -144,6 +144,14 @@ Activation::Reply Activation::parseOk (int status, const juce::String& body)
     return (bool) ok ? Reply::ok : Reply::no;
 }
 
+Activation::Reply Activation::parseCheck (int status, const juce::String& body, bool& lapsed)
+{
+    const auto reply = parseOk (status, body);
+    const auto sub = juce::JSON::parse (body)["subscription"];
+    lapsed = reply == Reply::ok && sub.isBool() && ! (bool) sub;
+    return reply;
+}
+
 int Activation::rpc (const juce::String& function, const juce::var& args, juce::String& body)
 {
     int status = 0;
@@ -191,7 +199,7 @@ Activation::~Activation()
 Activation::Status Activation::getStatus() const
 {
     const juce::ScopedLock sl (lock);
-    return { state, record.email, problem };
+    return { state, record.email, problem, record.token.isNotEmpty() && record.lapsed };
 }
 
 bool Activation::isActivated() const
@@ -209,8 +217,8 @@ void Activation::refresh()
         const bool clockWentBack = record.lastSeen > 0 && t < record.lastSeen - msPerDay;
 
         if (record.token.isNotEmpty())
-            newState = (t - record.lastCheck <= offlineGraceDays * msPerDay && ! clockWentBack) ? State::activated
-                                                                                                 : State::verifyNeeded;
+            newState = (t - record.lastCheck <= offlineGraceDays * msPerDay && ! clockWentBack && ! record.lapsed)
+                           ? State::activated : State::verifyNeeded;
         else if (nonce.isNotEmpty())
             newState = State::waiting;
         else
@@ -259,7 +267,7 @@ void Activation::timerCallback()
             }
         }
 
-        if (record.token.isNotEmpty() && t - record.lastCheck > revalidateEveryDays * msPerDay
+        if (record.token.isNotEmpty() && t - record.lastCheck > (record.lapsed ? 60 * 60 * 1000LL : revalidateEveryDays * msPerDay)
             && ! checking && t - lastPoll > 10 * 60 * 1000LL)
         {
             lastPoll = t;   // at most one quiet re-check attempt every 10 minutes
@@ -386,7 +394,8 @@ void Activation::verifyNow (Done done)
         args->setProperty ("p_machine", thisMachine());
         juce::String body;
         const auto status = rpc ("activation_check", juce::var (args), body);
-        const auto reply = parseOk (status, body);
+        bool lapsed = false;
+        const auto reply = parseCheck (status, body, lapsed);
 
         onMessageThread (weak, [=] (Activation& a)
         {
@@ -398,7 +407,9 @@ void Activation::verifyNow (Done done)
                     if (reply == Reply::ok)
                     {
                         a.record.lastCheck = now();
-                        a.problem = {};
+                        a.record.lapsed = lapsed;
+                        a.problem = lapsed ? juce::String ("Your subscription is not active. Renew it in your account, then click Check again.")
+                                           : juce::String();
                     }
                     else if (reply == Reply::no)
                     {
@@ -464,6 +475,7 @@ void Activation::save() const
     obj->setProperty ("a", record.activatedAt);
     obj->setProperty ("c", record.lastCheck);
     obj->setProperty ("s", record.lastSeen);
+    obj->setProperty ("x", record.lapsed);
     writeSealed (stateFile(), juce::JSON::toString (juce::var (obj), true));
 }
 
@@ -477,5 +489,6 @@ void Activation::load()
     record.activatedAt = (juce::int64) json["a"];
     record.lastCheck = (juce::int64) json["c"];
     record.lastSeen = juce::jmax (record.lastSeen, (juce::int64) json["s"]);
+    record.lapsed = (bool) json["x"];   // absent in files from older builds: false
 }
 } // namespace rba

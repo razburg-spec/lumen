@@ -34,6 +34,7 @@ public:
         State state = State::notActivated;
         juce::String email;       // account that activated this computer
         juce::String problem;     // last error to show (empty when fine)
+        bool lapsed = false;      // verifyNeeded because the subscription is not active
     };
 
     using Done = std::function<void (bool ok, const juce::String& message)>;
@@ -67,12 +68,16 @@ public:
     enum class Reply { ok, no, unreachable };
     static Reply parsePoll (int status, const juce::String& body, juce::String& token, juce::String& email);
     static Reply parseOk (int status, const juce::String& body);
+    // activation_check: also reports a subscription product whose subscription has lapsed
+    // ({"ok": true, "subscription": false}); the computer keeps its slot but the plugin locks.
+    static Reply parseCheck (int status, const juce::String& body, bool& lapsed);
 
 private:
     struct Record
     {
         juce::String token, email;
         juce::int64 activatedAt = 0, lastCheck = 0, lastSeen = 0;
+        bool lapsed = false;   // subscription product, subscription not active at the last check
     };
 
     void timerCallback() override;

@@ -1,5 +1,8 @@
 #pragma once
 #include "RackProcessor.h"
+#include <rba/Activation.h>
+#include <rba/ActivationPanel.h>
+#include <rba/UpdateBanner.h>
 
 // Small rack-panel button: an engraved legend or arrow on a dark recessed key.
 class RackKey : public juce::Button
@@ -43,6 +46,7 @@ public:
     static constexpr int designWidth = 1260, topHeight = 44, footerHeight = 26, gap = 8;
 
     explicit RackView (RackProcessor&);
+    ~RackView() override;
     void rebuild();
     int getDesignHeight() const { return designHeight; }
     void paint (juce::Graphics&) override;
@@ -51,8 +55,15 @@ public:
 
 private:
     void timerCallback() override;
+    void showActivation (bool show);
+    void layoutChrome();
 
     RackProcessor& processor;
+    // One activation for the whole rack (site product "propartnerrack"); the units share it.
+    juce::SharedResourcePointer<rba::Activation> licence;
+    std::unique_ptr<rba::ActivationBadge> badge;
+    std::unique_ptr<rba::ActivationPanel> activation;
+    std::unique_ptr<rba::UpdateBanner> update;
     juce::OwnedArray<RackSlot> slots;
     juce::Rectangle<int> razorSlot;
     int designHeight = 0;

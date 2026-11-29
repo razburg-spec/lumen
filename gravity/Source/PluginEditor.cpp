@@ -104,13 +104,17 @@ GravityView::GravityView (GravityProcessor& p)
     processor.history.addChangeListener (this);
     updateHistoryButtons();
 
+#if ! RBA_IN_RACK   // inside the Pro Partner Rack, the rack shows the update notice and activation
     addChildComponent (update);
     update.onVisibilityChanged = [this] { resized(); repaint(); };
+#endif
 
+#if ! RBA_IN_RACK
     addAndMakeVisible (licenceBadge);
     licenceBadge.onClick = [this] { showActivation (true); };
     if (! licence.isActivated())
         showActivation (true);
+#endif
 }
 
 GravityView::~GravityView()

@@ -1,6 +1,44 @@
 #include "RackProcessor.h"
 #include "RackEditor.h"
 
+UnitParameter::UnitParameter (const juce::String& unitKey, const juce::String& unitName, juce::AudioProcessorParameter& p, const juce::String& innerId)
+    : AudioProcessorParameterWithID (juce::ParameterID { unitKey + "_" + innerId, 1 }, unitName + " " + p.getName (64),
+                                     juce::AudioProcessorParameterWithIDAttributes().withLabel (p.getLabel())),
+      inner (&p)
+{
+    inner->addListener (this);
+}
+
+void UnitParameter::detach()
+{
+    if (inner != nullptr)
+        inner->removeListener (this);
+    inner = nullptr;
+}
+
+void UnitParameter::setValue (float v)
+{
+    if (inner == nullptr)
+        return;
+    // From the host: move the unit's parameter and let its interface follow, without echoing back.
+    fromHost = true;
+    inner->setValue (v);
+    inner->sendValueChangedMessageToListeners (v);
+    fromHost = false;
+}
+
+void UnitParameter::parameterValueChanged (int, float v)
+{
+    if (! fromHost.load())
+        sendValueChangedMessageToListeners (v);   // a knob in the rack moved: tell the host
+}
+
+void UnitParameter::parameterGestureChanged (int, bool starting)
+{
+    if (starting) beginChangeGesture();
+    else          endChangeGesture();
+}
+
 RackProcessor::RackProcessor()
     : AudioProcessor (BusesProperties()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
@@ -9,18 +47,36 @@ RackProcessor::RackProcessor()
     units.push_back (makeGravityUnit());
     units.push_back (makeVertexUnit());
     for (size_t i = 0; i < units.size(); ++i)
-    {
         order[i] = (int) i;
-        bypassed[i] = false;
-    }
     bypassDelay.resize (units.size());
     bypassPos.assign (units.size(), 0);
     addParameter (hostGrMeter = new rba::GainReductionMeter());
+
+    // Host parameters, unit by unit (new units are only ever appended): the unit's bypass, then
+    // every automatable parameter of the unit, under permanent IDs "<unit>_<parameter id>".
+    for (auto& u : units)
+    {
+        auto* b = new juce::AudioParameterBool (juce::ParameterID { "rack_" + u->getKey() + "_bypass", 1 }, u->getName() + " Bypass", false);
+        bypassParams.push_back (b);
+        addParameter (b);
+        for (auto* p : u->getProcessor().getParameters())
+        {
+            auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p);
+            if (withId == nullptr || ! p->isAutomatable() || p->isMetaParameter()
+                || p->getCategory() != juce::AudioProcessorParameter::genericParameter)
+                continue;
+            auto* f = new UnitParameter (u->getKey(), u->getName(), *p, withId->getParameterID());
+            unitParams.push_back (f);
+            addParameter (f);
+        }
+    }
 }
 
 RackProcessor::~RackProcessor()
 {
     cancelPendingUpdate();
+    for (auto* f : unitParams)
+        f->detach();   // the units go before the parameters do
 }
 
 bool RackProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -104,7 +160,7 @@ void RackProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         const int lat = p.getLatencySamples();
         total += lat;
 
-        if (bypassed[(size_t) idx].load())
+        if (bypassParams[(size_t) idx]->get())
         {
             // Keep the unit's latency so the chain never shifts in time.
             auto& d = bypassDelay[(size_t) idx];
@@ -156,7 +212,7 @@ void RackProcessor::getStateInformation (juce::MemoryBlock& dest)
         units[i]->getProcessor().getStateInformation (state);
         auto* e = root.createNewChildElement ("Unit");
         e->setAttribute ("key", units[i]->getKey());
-        e->setAttribute ("bypassed", bypassed[i].load());
+        e->setAttribute ("bypassed", bypassParams[i]->get());
         e->setAttribute ("state", state.toBase64Encoding());
     }
     copyXmlToBinary (root, dest);
@@ -177,7 +233,7 @@ void RackProcessor::setStateInformation (const void* data, int size)
     {
         const int i = indexOf (e->getStringAttribute ("key"));
         if (i < 0) continue;   // a unit this build doesn't have
-        bypassed[(size_t) i] = e->getBoolAttribute ("bypassed", false);
+        *bypassParams[(size_t) i] = e->getBoolAttribute ("bypassed", false);
         juce::MemoryBlock state;
         if (state.fromBase64Encoding (e->getStringAttribute ("state")))
             units[(size_t) i]->getProcessor().setStateInformation (state.getData(), (int) state.getSize());

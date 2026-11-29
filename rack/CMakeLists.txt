@@ -96,6 +96,7 @@ target_include_directories(ProPartnerRack PRIVATE Source Source/shim ${PACK_ROOT
 
 target_compile_definitions(ProPartnerRack PUBLIC
     RBA_PRODUCT_SLUG=\"propartnerrack\"
+    RBA_IN_RACK=1
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0

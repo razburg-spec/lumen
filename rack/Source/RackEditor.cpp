@@ -13,6 +13,14 @@ namespace
     namespace Rack = gravity::Rack;
 
     struct UnitInfo { const char* name; const char* kind; };
+    rba::ActivationStyle activationStyle()
+    {
+        rba::ActivationStyle st { Theme::bg, Theme::surface, Theme::raised, Theme::line, Theme::text, Theme::muted, Theme::faint,
+                                  Theme::amber, Theme::brandTop, Theme::brandBottom, Theme::brandCyan, Theme::ledRed, {} };
+        st.drawLogo = [] (juce::Graphics& g, juce::Rectangle<float> area) { gravity::drawBrandMark (g, area); };
+        return st;
+    }
+
     UnitInfo infoFor (const juce::String& key)
     {
         if (key == "gravity") return { "GRAVITY", "BUS COMPRESSOR" };
@@ -191,8 +199,58 @@ void RackSlot::resized()
 //==============================================================================
 RackView::RackView (RackProcessor& p) : processor (p)
 {
+    badge = std::make_unique<rba::ActivationBadge> (*licence, activationStyle());
+    badge->onClick = [this] { showActivation (true); };
+    addAndMakeVisible (*badge);
+    update = std::make_unique<rba::UpdateBanner> ("Pro Partner Rack", "propartnerrack", JucePlugin_VersionString,
+                                                  rba::UpdateBanner::Style { Theme::surface, Theme::line, Theme::text, Theme::muted, Theme::amber });
+    update->onVisibilityChanged = [this] { layoutChrome(); };
+    addChildComponent (*update);
     rebuild();
     startTimerHz (8);
+    if (! licence->isActivated())
+        showActivation (true);
+}
+
+RackView::~RackView()
+{
+    activation.reset();
+}
+
+void RackView::showActivation (bool show)
+{
+    if (! show)
+    {
+        activation.reset();
+        return;
+    }
+    if (activation == nullptr)
+    {
+        activation = std::make_unique<rba::ActivationPanel> (*licence, activationStyle());
+        activation->onClose = [this]
+        {
+            juce::MessageManager::callAsync ([safe = juce::Component::SafePointer<RackView> (this)]
+            {
+                if (safe != nullptr) safe->showActivation (false);
+            });
+        };
+        addAndMakeVisible (*activation);
+    }
+    activation->setBounds (getLocalBounds());
+    activation->toFront (false);
+}
+
+void RackView::layoutChrome()
+{
+    badge->setBounds (designWidth - 22 - 124, 9, 124, 26);
+    if (update->isVisible())
+    {
+        const int w = juce::jmin (520, update->getIdealWidth());
+        update->setBounds ((designWidth - w) / 2, designHeight - footerHeight + 2, w, footerHeight - 4);
+    }
+    if (activation != nullptr)
+        activation->setBounds (getLocalBounds());
+    repaint();
 }
 
 void RackView::rebuild()
@@ -213,7 +271,9 @@ void RackView::rebuild()
     const bool changed = h != designHeight;
     designHeight = h;
     setSize (designWidth, designHeight);
-    repaint();
+    layoutChrome();
+    if (activation != nullptr)
+        activation->toFront (false);
     if (changed && onHeightChanged)
         onHeightChanged();
 }
@@ -237,7 +297,7 @@ void RackView::paint (juce::Graphics& g)
     g.drawText ("PRO PARTNER RACK", top, juce::Justification::centredLeft, false);
     g.setColour (Theme::scale);
     g.setFont (Theme::caps (8.5f, 0.22f));
-    g.drawText (juce::String::fromUTF8 ("SIGNAL FLOWS TOP TO BOTTOM  \xc2\xb7  CLICK A STRIP TO OPEN IT"), top, juce::Justification::centredRight, false);
+    g.drawText (juce::String::fromUTF8 ("SIGNAL FLOWS TOP TO BOTTOM  \xc2\xb7  CLICK A STRIP TO OPEN IT"), top.withTrimmedRight (124.0f + 24.0f), juce::Justification::centredRight, false);
 
     // Signal entry, flow between slots and exit, drawn in the left ear column.
     const float earX = 10.0f + 19.0f;
@@ -269,9 +329,12 @@ void RackView::paint (juce::Graphics& g)
     g.setFont (Theme::font (10.0f));
     g.drawText ("v" JucePlugin_VersionString, foot, juce::Justification::centredLeft, false);
     g.drawText ("Raz Burg AudioCrafts", foot, juce::Justification::centredRight, false);
-    g.setColour (Theme::muted);
-    g.setFont (Theme::caps (8.0f, 0.2f));
-    g.drawText ("OUT", foot, juce::Justification::centred, false);
+    if (! update->isVisible())
+    {
+        g.setColour (Theme::muted);
+        g.setFont (Theme::caps (8.0f, 0.2f));
+        g.drawText ("OUT", foot, juce::Justification::centred, false);
+    }
 }
 
 //==============================================================================

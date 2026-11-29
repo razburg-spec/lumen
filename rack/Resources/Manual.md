@@ -75,6 +75,14 @@ The rack saves everything with your session:
 
 Sessions saved with this version will open in every future version. When Razor (and later units) arrive, they join your existing racks automatically, and your saved chain is untouched.
 
+## Automation
+
+Every parameter of every unit is published to your DAW, named after its unit ("Gravity Threshold", "Vertex Ceiling" and so on), together with one bypass switch per unit. Write automation as usual: moving a knob in the rack records it, and playback moves the knob. Automation keeps working when you reorder the units.
+
+## Activation
+
+The rack is activated once, with the badge at the top right, through your audiocrafts.razburg.com account. The units inside it share that activation. Your subscription is checked quietly in the background; if it lapses, the rack shows a short message and plays again as soon as the subscription is renewed.
+
 ## Resizing
 
 Drag the bottom-right corner to scale the whole window. The rack keeps its proportions as you fold and unfold units.
@@ -91,7 +99,6 @@ Drag the bottom-right corner to scale the whole window. The rack keeps its propo
 
 ## Current limits (version 0.1)
 
-- The controls inside the rack are not yet exposed to your DAW's automation. Automate in the standalone plug-ins for now; rack automation is coming in a later version.
 - Razor is shown as a reserved slot and joins the rack when it is released.
 
 ---

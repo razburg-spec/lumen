@@ -109,10 +109,50 @@ int main (int argc, char** argv)
     std::unique_ptr<RackProcessor> other (dynamic_cast<RackProcessor*> (createPluginFilter()));
     other->setStateInformation (state.getData(), (int) state.getSize());
     const auto o = other->getOrder();
-    const bool ok = o.size() == 2 && o[0] == 1 && o[1] == 0 && other->isBypassed (0) && ! other->isBypassed (1) && other->expandedUnit == 1;
+    bool ok = o.size() == 2 && o[0] == 1 && o[1] == 0 && other->isBypassed (0) && ! other->isBypassed (1) && other->expandedUnit == 1;
     std::cout << "state round trip " << (ok ? "OK" : "FAILED") << std::endl;
     proc->layoutChanged.sendSynchronousChangeMessage();
     shoot ("rack-reordered");
+
+    // Host automation: the rack publishes every unit parameter and passes values both ways.
+    {
+        juce::AudioProcessorParameter* hostThreshold = nullptr;
+        juce::AudioProcessorParameter* hostBypass = nullptr;
+        int published = 0;
+        for (auto* p : proc->getParameters())
+            if (auto* w = dynamic_cast<juce::AudioProcessorParameterWithID*> (p))
+            {
+                ++published;
+                if (w->getParameterID() == "gravity_threshold") hostThreshold = p;
+                if (w->getParameterID() == "rack_vertex_bypass") hostBypass = p;
+            }
+        auto& gravity = proc->getUnit (0).getProcessor();
+        juce::AudioProcessorParameter* inner = nullptr;
+        for (auto* p : gravity.getParameters())
+            if (auto* w = dynamic_cast<juce::AudioProcessorParameterWithID*> (p); w != nullptr && w->getParameterID() == "threshold")
+                inner = p;
+        bool autoOk = hostThreshold != nullptr && inner != nullptr && hostBypass != nullptr;
+        if (autoOk)
+        {
+            hostThreshold->setValue (0.25f);                       // host -> unit
+            autoOk = std::abs (inner->getValue() - 0.25f) < 1e-4f;
+            struct Spy : juce::AudioProcessorParameter::Listener
+            {
+                float last = -1.0f;
+                void parameterValueChanged (int, float v) override { last = v; }
+                void parameterGestureChanged (int, bool) override {}
+            } spy;
+            hostThreshold->addListener (&spy);
+            inner->setValueNotifyingHost (0.6f);                   // unit knob -> host
+            autoOk = autoOk && std::abs (spy.last - 0.6f) < 1e-4f && std::abs (hostThreshold->getValue() - 0.6f) < 1e-4f;
+            hostThreshold->removeListener (&spy);
+            hostBypass->setValue (1.0f);
+            autoOk = autoOk && proc->isBypassed (1);
+            hostBypass->setValue (0.0f);
+        }
+        std::cout << "host parameters " << published << ", automation " << (autoOk ? "OK" : "FAILED") << std::endl;
+        ok = ok && autoOk;
+    }
 
     editor.reset();
     return ok ? 0 : 1;

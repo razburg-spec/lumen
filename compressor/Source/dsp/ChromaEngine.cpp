@@ -251,6 +251,7 @@ void ChromaEngine::processChunk (juce::AudioBuffer<float>& main, const juce::Aud
     for (int ch = 0; ch < numCh; ++ch)
         peakOut = juce::jmax (peakOut, main.getMagnitude (ch, 0, n));
     meters.outputPeak.store (juce::jmax (peakOut, meters.outputPeak.load (std::memory_order_relaxed)), std::memory_order_relaxed);
+    meters.blockGainReductionDb.store (maxGr, std::memory_order_relaxed);
     meters.gainReductionDb.store (juce::jmax (maxGr, meters.gainReductionDb.load (std::memory_order_relaxed)), std::memory_order_relaxed);
 }
 

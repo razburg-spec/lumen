@@ -200,8 +200,14 @@ void NeedleMeter::paint (juce::Graphics& g)
     g.fillRoundedRectangle (face, 3.0f);
 
     // Scale arc.
-    const juce::Point<float> pivot { face.getCentreX(), face.getBottom() + face.getHeight() * 0.30f };
-    const float radius = face.getHeight() * 0.92f;
+    // The arc, its tick labels and the needle must stay inside the window on any face shape:
+    // the radius follows the height, but never so wide that the ends of the scale leave the glass.
+    const float sweepEnd = std::abs (valueToAngle (scale == Scale::gainReduction ? 20.0f : -1.0f));
+    const float labelReach = 15.0f + 12.0f;   // label distance outside the arc plus half a label
+    const float fitWidth = (face.getWidth() * 0.5f - 6.0f) / std::sin (sweepEnd) - labelReach;
+    const float radius = juce::jmax (20.0f, juce::jmin (face.getHeight() * 0.92f, fitWidth));
+    // Top of the arc stays where it was designed (38 % down the face).
+    const juce::Point<float> pivot { face.getCentreX(), face.getY() + face.getHeight() * 0.38f + radius };
     juce::Path arc;
     arc.addCentredArc (pivot.x, pivot.y, radius, radius, 0.0f, valueToAngle (scale == Scale::gainReduction ? 20.0f : -1.0f),
                        valueToAngle (scale == Scale::gainReduction ? 0.0f : 1.0f), true);

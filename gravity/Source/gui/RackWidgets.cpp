@@ -562,6 +562,12 @@ namespace Rack
         pointer (R * 0.10f, R * 0.46f, juce::Colour (0xff1a1a1c).withAlpha (0.85f), 1.8f * scaleFactor);
     }
 
+    juce::Font seriesFont (float height)
+    {
+        static auto typeface = juce::Typeface::createSystemTypefaceFor (BinaryData::MichromaRegular_ttf, BinaryData::MichromaRegular_ttfSize);
+        return juce::Font (juce::FontOptions (typeface).withHeight (height));
+    }
+
     const juce::Image& panelImage()
     {
         static const juce::Image img = juce::ImageCache::getFromMemory (BinaryData::panel_jpg, BinaryData::panel_jpgSize);

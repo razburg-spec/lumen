@@ -219,9 +219,9 @@ void GravityView::paint (juce::Graphics& g)
     g.setColour (Theme::text);
     g.setFont (Theme::font (17.0f, true).withExtraKerningFactor (0.28f));
     g.drawText ("GRAVITY", juce::Rectangle<float> (54.0f, 8.0f, 160.0f, 20.0f), juce::Justification::centredLeft, false);
-    g.setColour (Theme::amber);
-    g.setFont (Theme::caps (8.5f, 0.24f));
-    g.drawText ("PRO PARTNER PACK", juce::Rectangle<float> (55.0f, 28.0f, 160.0f, 12.0f), juce::Justification::centredLeft, false);
+    g.setColour (Theme::brandCyan.withAlpha (0.85f));
+    g.setFont (Theme::caps (8.5f, 0.22f));
+    g.drawText ("RAZ BURG AUDIOCRAFTS", juce::Rectangle<float> (55.0f, 28.0f, 200.0f, 12.0f), juce::Justification::centredLeft, false);
     g.setColour (Theme::faint);
     g.setFont (Theme::caps (9.5f));
     g.drawText ("PRESET", juce::Rectangle<int> (presets.getX() - 64, presets.getY(), 60, presets.getHeight()).toFloat(), juce::Justification::centredRight, false);
@@ -236,13 +236,12 @@ void GravityView::paint (juce::Graphics& g)
     g.drawImage (Rack::panelImage(), rack, juce::RectanglePlacement::stretchToFit);
     const auto plate = rack.reduced ((float) earWidth, 0.0f);
 
-    // Maker's badge, top centre of the plate.
+    // Series name, screen-printed top centre of the plate in the pack's own typeface.
     {
-        const auto badge = juce::Rectangle<float> (220.0f, 18.0f).withCentre ({ plate.getCentreX(), plate.getY() + 15.0f });
-        drawBrandMark (g, juce::Rectangle<float> (14.0f, 14.0f).withCentre ({ badge.getX() + 10.0f, badge.getCentreY() }));
+        const auto badge = juce::Rectangle<float> (360.0f, 20.0f).withCentre ({ plate.getCentreX(), plate.getY() + 15.0f });
         g.setColour (Theme::legend);
-        g.setFont (Theme::caps (9.5f, 0.3f));
-        g.drawText ("RAZ BURG AUDIOCRAFTS", badge.withTrimmedLeft (22.0f), juce::Justification::centredLeft, false);
+        g.setFont (Rack::seriesFont (11.5f).withExtraKerningFactor (0.18f));
+        g.drawText ("PRO PARTNER PACK", badge, juce::Justification::centred, false);
     }
 
     Rack::paintSectionTitle (g, glueSection.toFloat(), "Glue Meter");

@@ -108,5 +108,6 @@ namespace Rack
     void paintSection (juce::Graphics&, juce::Rectangle<float> area, const juce::String& title);
     void paintEar (juce::Graphics&, juce::Rectangle<float> ear, bool leftSide);
     void paintSectionTitle (juce::Graphics&, juce::Rectangle<float> area, const juce::String& title);
-    const juce::Image& panelImage();   // the rendered rack unit (tools/render3d/panel.py)
+    const juce::Image& panelImage();
+    juce::Font seriesFont (float height);   // Pro Partner Pack typeface (Michroma, SIL OFL)   // the rendered rack unit (tools/render3d/panel.py)
 }

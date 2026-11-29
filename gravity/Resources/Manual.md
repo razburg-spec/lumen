@@ -49,6 +49,16 @@ Gravity is a stereo bus compressor with five modes. The controls are the same in
 - Drum bus: Diode, 10:1, fast attack, Mix around 50% for parallel crush.
 - Mastering: Discrete or Digital, 1.5:1 or 2:1, slow attack, AVG detector, SC HPF around 60 Hz.
 
+## Presets
+
+37 factory presets in five groups, each a starting point: set the threshold for the gain reduction you want, then fine-tune.
+
+- Mix Bus: Gentle Glue, Classic 4:1 Glue, Mix Into It, Punchy Mix Bus, Tube Bus Warmth, Open Top Polish, Parallel Mix Bus.
+- Mastering: Mastering Glue, 1 dB Touch, Transparent Control, Tube Mastering, Thick Master, Loud Modern Master, Slow Leveler, Parallel Master, Dynamic Classical, Analog Warmth Master.
+- Genre Bus: Rock Bus, Pop Sheen, Hip-Hop Low End, EDM Pump, Acoustic & Jazz, Orchestral & Film, Metal Wall.
+- Drums: Drum Bus Smash, Parallel Crush, Drum Glue, Kick & Snare Punch, Room Breathe, Snap and Hold, Lo-Fi Grit.
+- Vocals & Keys: Vocal Bus Level, Backing Vocal Glue, Guitar Bus, Strings & Pads, Synth Pump, Piano Smooth.
+
 ## Shortcuts
 
 - Double-click a knob: reset it.

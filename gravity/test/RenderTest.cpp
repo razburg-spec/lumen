@@ -83,6 +83,81 @@ namespace
         return true;
     }
 
+    // Amplitude of one frequency (Goertzel-style projection) over [from, to).
+    double toneAmp (const juce::AudioBuffer<float>& b, double freq, int from, int to)
+    {
+        double re = 0.0, im = 0.0;
+        for (int i = from; i < to; ++i)
+        {
+            const double w = 2.0 * juce::MathConstants<double>::pi * freq * i / fs;
+            re += b.getSample (0, i) * std::cos (w);
+            im += b.getSample (0, i) * std::sin (w);
+        }
+        return 2.0 * std::sqrt (re * re + im * im) / (to - from);
+    }
+
+    struct Character { double drumGr, punchLoss, thdDb, attackMs, releaseMs, kickDuckDb; };
+
+    // How a mode behaves with Color at 0, all controls identical: what the mode itself does.
+    Character measureMode (int mode)
+    {
+        Character c {};
+        {   // Drum bus: average gain reduction and crest-factor loss.
+            GravityEngine e; e.prepare (fs, block, 2);
+            auto buf = drums (6.0);
+            GravityEngine::Params p; p.mode = mode; p.thresholdDb = -24.0f; p.ratio = 4.0f; p.attackMs = 10.0f; p.releaseMs = 200.0f; p.detector = 0.3f;
+            auto in = buf;
+            run (e, buf, p);
+            const int a = (int) (2.0 * fs), b = buf.getNumSamples();
+            c.drumGr = rmsDb (in, a, b) - rmsDb (buf, a, b);
+            auto crest = [&] (const juce::AudioBuffer<float>& x) { return juce::Decibels::gainToDecibels (x.getMagnitude (a, b - a)) - rmsDb (x, a, b); };
+            c.punchLoss = crest (in) - crest (buf);
+            // Bed level right after a kick vs between kicks: how much the kick ducks the rest.
+            const int beat = (int) (fs * 0.5);
+            double after = 0.0, before = 0.0; int na = 0;
+            for (int k = 4; k < 11; ++k)
+            {
+                after += rmsDb (buf, k * beat + (int) (0.10 * fs), k * beat + (int) (0.16 * fs)) - rmsDb (in, k * beat + (int) (0.10 * fs), k * beat + (int) (0.16 * fs));
+                before += rmsDb (buf, k * beat + (int) (0.42 * fs), k * beat + (int) (0.48 * fs)) - rmsDb (in, k * beat + (int) (0.42 * fs), k * beat + (int) (0.48 * fs));
+                ++na;
+            }
+            c.kickDuckDb = (before - after) / na;
+        }
+        {   // Harmonics while compressing a 100 Hz tone by about 8 dB.
+            GravityEngine e; e.prepare (fs, block, 1);
+            auto buf = sine (100.0f, 0.5f, 2.0, 1);
+            GravityEngine::Params p; p.mode = mode; p.thresholdDb = -20.0f; p.ratio = 4.0f; p.attackMs = 10.0f; p.releaseMs = 200.0f; p.detector = 1.0f;
+            run (e, buf, p);
+            const int a = (int) fs, b = a + (int) fs;
+            const double f1 = toneAmp (buf, 100.0, a, b);
+            double h = 0.0;
+            for (int k = 2; k <= 7; ++k) h += std::pow (toneAmp (buf, 100.0 * k, a, b), 2.0);
+            c.thdDb = 20.0 * std::log10 (std::sqrt (h) / f1 + 1e-9);
+        }
+        {   // Attack and release: a 1 kHz burst 20 dB over the threshold.
+            GravityEngine e; e.prepare (fs, block, 1);
+            const int n = (int) (2.0 * fs), on = (int) (0.5 * fs), off = (int) (1.0 * fs);
+            juce::AudioBuffer<float> buf (1, n);
+            for (int i = 0; i < n; ++i)
+                buf.setSample (0, i, (i >= on && i < off ? 0.5f : 0.05f) * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 1000.0 * i / fs));
+            GravityEngine::Params p; p.mode = mode; p.thresholdDb = -26.0f; p.ratio = 4.0f; p.attackMs = 10.0f; p.releaseMs = 200.0f; p.detector = 0.0f;
+            std::vector<float> gr ((size_t) n);
+            for (int s = 0; s < n; s += 64)
+            {
+                juce::AudioBuffer<float> view (buf.getArrayOfWritePointers(), 1, s, juce::jmin (64, n - s));
+                e.process (view, nullptr, p);
+                for (int i = s; i < juce::jmin (n, s + 64); ++i) gr[(size_t) i] = e.meters.gainReductionDb.load();
+            }
+            const float full = gr[(size_t) off - 1];
+            int i = on; while (i < off && gr[(size_t) i] < 0.63f * full) ++i;
+            c.attackMs = (i - on) * 1000.0 / fs;
+            const float low = gr[(size_t) n - 1];
+            int j = off; while (j < n && gr[(size_t) j] > low + 0.37f * (full - low)) ++j;
+            c.releaseMs = (j - off) * 1000.0 / fs;
+        }
+        return c;
+    }
+
     GravityEngine::Params comp (int mode, float thr, float ratio)
     {
         GravityEngine::Params p;
@@ -180,7 +255,7 @@ int main()
     {
         GravityEngine e; e.prepare (fs, block, 2);
         auto buf = drums (8.0);
-        auto p = comp (GravityModes::vca, -26.0f, 4.0f);
+        auto p = comp (GravityModes::digital, -26.0f, 4.0f);   // the meter itself: no gain-element colour
         p.attackMs = 0.1f;
         run (e, buf, p);
         GravityEngine e2; e2.prepare (fs, block, 2);
@@ -250,6 +325,34 @@ int main()
         p.color = 0.5f;
         run (e, buf, p);
         check (finite (buf) && rmsDb (buf, 24000, 48000) < -6.0, "mono track compresses", rmsDb (buf, 24000, 48000));
+    }
+
+    // 12. Mode character with identical settings and Color 0: each mode must sound clearly different.
+    {
+        std::printf ("\n  mode        drum GR  punch loss  kick duck    THD     attack  release\n");
+        std::vector<Character> ch;
+        for (int m = 0; m < GravityModes::numModes; ++m)
+        {
+            ch.push_back (measureMode (m));
+            const auto& c = ch.back();
+            std::printf ("  %-10s %6.2f dB %8.2f dB %8.2f dB %7.1f dB %6.1f ms %6.0f ms\n", GravityModes::names()[m].toRawUTF8(),
+                         c.drumGr, c.punchLoss, c.kickDuckDb, c.thdDb, c.attackMs, c.releaseMs);
+        }
+        std::printf ("\n");
+        // Every pair of modes differs clearly in at least one audible respect.
+        double weakest = 1e9;
+        for (size_t a = 0; a < ch.size(); ++a)
+            for (size_t b = a + 1; b < ch.size(); ++b)
+            {
+                const double d = std::max ({ std::abs (ch[a].drumGr - ch[b].drumGr) / 1.5,
+                                               std::abs (ch[a].punchLoss - ch[b].punchLoss) / 1.5,
+                                               std::abs (ch[a].kickDuckDb - ch[b].kickDuckDb) / 1.5,
+                                               std::abs (ch[a].thdDb - ch[b].thdDb) / 10.0,
+                                               std::abs (std::log2 ((ch[a].attackMs + 0.5) / (ch[b].attackMs + 0.5))),
+                                               std::abs (std::log2 ((ch[a].releaseMs + 5.0) / (ch[b].releaseMs + 5.0))) });
+                weakest = juce::jmin (weakest, d);
+            }
+        check (weakest >= 1.0, "modes clearly distinct (weakest pair score)", weakest);
     }
 
     std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures, failures == 1 ? "" : "s");

@@ -4,11 +4,13 @@ Gravity is a stereo bus compressor with five modes. The controls are the same in
 
 ## Modes
 
-- VCA: fast and exact. Punch and glue for drums and the mix bus. The classic choice for "gluing" a mix.
-- Vari-Mu: tube-style. The ratio starts gentle just over the threshold and grows as you push harder, with slower, smoother movement and warm even harmonics.
-- Diode: thick and dense. The harder it compresses, the more color it adds. Great on drum buses and for a weighty master.
-- Discrete: open and expensive-sounding. Gentle movement, a solid low end and very subtle color.
-- Digital: transparent and precise. Exactly what the controls say, with no color unless you add it.
+Each mode is a different gain element, not just a different curve. It changes how the compressor hears the signal, how fast it moves, how its release breathes, and what the element itself adds while it works. That colour grows with the amount of gain reduction and is there even with Color at 0%; Color adds the stage's extra saturation on top.
+
+- VCA: fast and exact, near-hard knee, listens to peaks. Punchy glue for drums and the mix bus, with a faint edge as it works harder.
+- Vari-Mu: tube-style. Hears average level, wide knee, the ratio grows as you push. Slow attack (about 3.5x the setting), long breathing release that follows the music, and warm even harmonics that rise with gain reduction.
+- Diode: thick and aggressive. Grabs big transients faster than small ones, medium release with some program dependence, and a dense, gritty colour (mostly odd harmonics) that grows the harder it works.
+- Discrete: open and fast. Its detector ignores the deep lows, so kicks and bass no longer pull the whole mix down. Quick attack and release and a very subtle sheen.
+- Digital: transparent and precise. Hard knee, peak sensing, very fast attack, no colour at all. Exactly what the controls say.
 
 ## Compressor
 

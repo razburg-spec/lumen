@@ -103,7 +103,8 @@ private:
     float grEnv = 0.0f;             // smoothed gain reduction (dB), manual release
     float grFast = 0.0f, grSlow = 0.0f;
     float lastGainDb = 0.0f;        // for the feedback topology
-    DetectorHpf hpf[2];
+    DetectorHpf hpf[2], modeHpf[2];
+    float lastModeHpf = -1.0f;
     float lastHpf = -1.0f;
 
     // Color stage
@@ -111,6 +112,7 @@ private:
     OnePole lowSplit[2], topLp[2];
     juce::SmoothedValue<float> colourAmount, colourPath, mixAmount, outGain;
     float dcIn[2] {}, dcOut[2] {};
+    float inherentEnv = 0.0f;   // level the gain element's distortion is scaled to
     int lastOversampling = -1;
 
     // Glue / punch analysis (input and output measured the same way)

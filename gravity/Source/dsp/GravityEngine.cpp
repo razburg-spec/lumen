@@ -30,7 +30,7 @@ float GravityEngine::staticGainReduction (float levelDb, float thresholdDb, floa
     float r = ratio;
     if (v.ratioGrowth > 0.0f)
     {
-        const float t = juce::jlimit (0.0f, 1.0f, (over + 0.5f * w) / 12.0f);
+        const float t = juce::jlimit (0.0f, 1.0f, (over + 0.5f * w) / (12.0f + w));
         r = 1.0f + (ratio - 1.0f) * (1.0f - v.ratioGrowth * (1.0f - (0.35f + 0.65f * t)));
     }
     const float slope = 1.0f - 1.0f / r;
@@ -76,10 +76,12 @@ void GravityEngine::reset()
 {
     rmsState = grEnv = grFast = grSlow = lastGainDb = 0.0f;
     for (auto& h : hpf) h.reset();
-    lastHpf = -1.0f;
+    for (auto& h : modeHpf) h.reset();
+    lastHpf = lastModeHpf = -1.0f;
     for (auto& f : lowSplit) f.reset();
     for (auto& f : topLp) f.reset();
     for (int ch = 0; ch < 2; ++ch) dcIn[ch] = dcOut[ch] = 0.0f;
+    inherentEnv = 0.0f;
     if (os2 != nullptr) os2->reset();
     if (os4 != nullptr) os4->reset();
     colourPath.setCurrentAndTargetValue (0.0f);
@@ -104,7 +106,7 @@ void GravityEngine::process (juce::AudioBuffer<float>& main, const juce::AudioBu
     {
         mixAmount.setCurrentAndTargetValue (p.mix);
         colourAmount.setCurrentAndTargetValue (p.color);
-        colourPath.setCurrentAndTargetValue (p.color > 0.0f ? 1.0f : 0.0f);
+        colourPath.setCurrentAndTargetValue (p.color > 0.0f || ((GravityModes::voice (p.mode).grDrive > 0.0f || GravityModes::voice (p.mode).grEven > 0.0f) && p.ratio > 1.0f) ? 1.0f : 0.0f);
         outGain.setCurrentAndTargetValue (dbToGain (p.makeupDb));
         firstBlock = false;
     }
@@ -187,13 +189,21 @@ void GravityEngine::processChunk (juce::AudioBuffer<float>& main, const juce::Au
             lastHpf = p.scHpfHz;
         }
 
+        const bool useModeHpf = v.detectorHpfHz > 0.0f && keyChannels == 0;
+        if (useModeHpf && v.detectorHpfHz != lastModeHpf)
+        {
+            for (auto& h : modeHpf) h.set (v.detectorHpfHz, (float) fs);
+            lastModeHpf = v.detectorHpfHz;
+        }
         const float aAtt = timeCoeff (p.attackMs * v.attackScale, fs);
+        const float logAtt = std::log (juce::jmax (1.0e-9f, aAtt));
         const float aRel = timeCoeff (releaseUsed, fs);
         const float aAttSlow = timeCoeff (p.attackMs * v.attackScale * 6.0f + 20.0f, fs);
         const float aFast = timeCoeff (v.autoFastMs, fs);
         const float aSlow = timeCoeff (v.autoSlowMs, fs);
         const float cRms = timeCoeff (v.rmsMs, fs);
-        const float avg = juce::jlimit (0.0f, 1.0f, p.detector);
+        const float avg = juce::jlimit (0.0f, 1.0f, p.detector + v.detectorBias);
+        const float blend = p.releaseMode == ReleaseMode::manual ? v.autoBlend : 0.0f;
         const bool feedback = p.topology == Topology::feedback;
         const bool autoRel = p.releaseMode == ReleaseMode::automatic;
 
@@ -208,6 +218,8 @@ void GravityEngine::processChunk (juce::AudioBuffer<float>& main, const juce::Au
                 float x = keyChannels > 0 ? keyCh[c][i] : ch[c][i] * fbGain;
                 if (useHpf)
                     x = hpf[c].process (x);
+                if (useModeHpf)
+                    x = modeHpf[c].process (x);
                 pk = juce::jmax (pk, std::abs (x));
                 ms += x * x;
             }
@@ -227,21 +239,28 @@ void GravityEngine::processChunk (juce::AudioBuffer<float>& main, const juce::Au
                     target = juce::jmin (maxGainReductionDb, target * p.ratio);   // the detector sees the already-reduced output
             }
 
+            // Attack: some circuits grab big overs faster than small ones.
+            float att = aAtt;
+            if (v.attackCurve > 0.0f && target > grEnv)
+                att = std::exp (logAtt * (1.0f + v.attackCurve * juce::jmin (4.0f, (target - grEnv) / 6.0f)));
+
+            // Program-dependent release: a fast stage recovers from short peaks, a slow stage
+            // builds up under sustained compression and holds it smoothly.
+            grFast = target > grFast ? target + (grFast - target) * att : target + (grFast - target) * aFast;
+            grSlow = target > grSlow ? target + (grSlow - target) * aAttSlow : target + (grSlow - target) * aSlow;
+            const float autoGr = juce::jmax (grFast, grSlow);
+            grEnv = target > grEnv ? target + (grEnv - target) * att : target + (grEnv - target) * aRel;
+
             float gr;
             if (autoRel)
             {
-                // Program-dependent release: a fast stage recovers from short peaks, a slow stage
-                // builds up under sustained compression and holds it smoothly.
-                grFast = target > grFast ? target + (grFast - target) * aAtt : target + (grFast - target) * aFast;
-                grSlow = target > grSlow ? target + (grSlow - target) * aAttSlow : target + (grSlow - target) * aSlow;
-                gr = juce::jmax (grFast, grSlow);
+                gr = autoGr;
                 grEnv = gr;
             }
             else
             {
-                grEnv = target > grEnv ? target + (grEnv - target) * aAtt : target + (grEnv - target) * aRel;
-                gr = grEnv;
-                grFast = grSlow = gr;
+                // Manual / Sync release, with the mode's own share of program dependence.
+                gr = grEnv + (juce::jmax (grEnv, autoGr) - grEnv) * blend;
             }
             if (gr < 1.0e-6f)
                 gr = grEnv = grFast = grSlow = 0.0f;
@@ -273,7 +292,8 @@ void GravityEngine::processChunk (juce::AudioBuffer<float>& main, const juce::Au
 
     // ---- Color -------------------------------------------------------------------------------
     colourAmount.setTargetValue (p.color);
-    colourPath.setTargetValue (p.color > 0.0f ? 1.0f : 0.0f);
+    const bool inherent = (v.grDrive > 0.0f || v.grEven > 0.0f) && active;   // the gain element's own colour while compressing
+    colourPath.setTargetValue (p.color > 0.0f || inherent ? 1.0f : 0.0f);
     if (p.oversampling != lastOversampling)
     {
         if (os2 != nullptr) os2->reset();
@@ -359,8 +379,29 @@ void GravityEngine::colourBlock (float* const* ch, int numCh, int n, const Param
     // Level compensation: a typical bus level (about -10 dBFS peaks) comes out at the same level.
     constexpr float ref = 0.3f;
     const float makeup = (k * ref) / std::tanh (k * ref);
-    auto shape = [k, asym, makeup] (float x)
+
+    // The gain element's own distortion: it grows with how hard the element works (gain reduction,
+    // up to 20 dB) rather than with the signal level, so its character stays the same on quiet
+    // and loud material. Scaled to the signal's envelope; peaks well above it are bounded.
+    float level = 0.0f;
+    for (int c = 0; c < numCh; ++c)
+        level = juce::jmax (level, colourBuf.getRMSLevel (c, 0, n) * 1.41421356f);
+    const float cEnv = blockCoeff (0.05f, n, fs);
+    inherentEnv = juce::jmax (1.0e-4f, level + (inherentEnv - level) * cEnv);
+    const float grIn = juce::jmin (20.0f, grDb);
+    const float even2 = juce::jmin (0.15f, v.grEven * grIn), odd3 = juce::jmin (0.15f, v.grDrive * grIn);
+    const float env = inherentEnv, invEnv = 1.0f / inherentEnv;
+    const bool element = even2 > 0.0f || odd3 > 0.0f;
+    const bool colour = amount > 0.0f;
+    auto shape = [=] (float x)
     {
+        if (element)
+        {
+            const float r = juce::jlimit (-1.5f, 1.5f, x * invEnv);
+            x += env * (even2 * r * r - odd3 * r * r * r);
+        }
+        if (! colour)
+            return x;
         const float u = k * x;
         return makeup * std::tanh (u + asym * u * u) / k;
     };

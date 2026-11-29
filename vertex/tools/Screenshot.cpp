@@ -2,6 +2,7 @@
 // Usage: VertexScreenshot <out-dir> [mode 0 Glass, 1 Ember] [skin 0-1] [activate]
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
+#include "../Source/CompactView.h"
 #include <rba/ActivationPanel.h>
 #include <random>
 #include "../Source/gui/Theme.h"
@@ -104,6 +105,18 @@ int main (int argc, char** argv)
         auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);
         const auto suffix = juce::String (keepActivation ? "-activate" : "") + (scale > 1.5f ? "-2x" : "");
         auto file = outDir.getChildFile ("vertex-" + juce::String (mode) + "-skin" + juce::String (skin) + suffix + ".png");
+        file.deleteFile();
+        juce::FileOutputStream out (file);
+        juce::PNGImageFormat().writeImageToStream (image, out);
+    }
+    {
+        // The collapsed rack strip.
+        VertexCompact strip (*proc);
+        strip.poll();
+        if (auto* stripOut = std::getenv ("VERTEX_STRIP_JSON"))
+            juce::File (stripOut).replaceWithText (strip.layoutJson());
+        auto image = strip.createComponentSnapshot (strip.getLocalBounds(), true, 2.0f);
+        auto file = outDir.getChildFile ("vertex-strip-" + juce::String (mode) + "-2x.png");
         file.deleteFile();
         juce::FileOutputStream out (file);
         juce::PNGImageFormat().writeImageToStream (image, out);

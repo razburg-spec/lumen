@@ -55,6 +55,7 @@ juce_add_plugin(Vertex
 target_sources(Vertex PRIVATE
     Source/PluginProcessor.cpp
     Source/PluginEditor.cpp
+    Source/CompactView.cpp
     Source/Parameters.cpp
     Source/dsp/VertexEngine.cpp
     Source/dsp/Loudness.cpp
@@ -72,7 +73,7 @@ target_include_directories(Vertex PRIVATE ../shared)
 
 # The built-in user guide (also published on the website).
 juce_add_binary_data(VertexData SOURCES Resources/Manual.md Resources/fonts/GreatVibes-Regular.ttf Resources/fonts/Michroma-Regular.ttf
-    Resources/render/panel.jpg Resources/render/knob96.png Resources/render/knob66.png Resources/render/knob46.png
+    Resources/render/panel.jpg Resources/render/strip.jpg Resources/render/knob96.png Resources/render/knob66.png Resources/render/knob46.png
     Resources/render/toggle_up.png Resources/render/toggle_down.png Resources/render/key_up.png Resources/render/key_down.png)
 
 target_compile_definitions(Vertex PUBLIC

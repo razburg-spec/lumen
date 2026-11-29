@@ -19,6 +19,8 @@ public:
     // Labels printed around the scale (evenly spread). Empty = automatic from the parameter.
     void setScaleLabels (const juce::StringArray& labels) { scaleLabels = labels; repaint(); }
     void setDimmed (bool d, const juce::String& caption = {});
+    // Compact: no printed numbers around the scale (the collapsed rack strip).
+    void setCompact (bool c) { compact = c; repaint(); }
     juce::Rectangle<float> getDialBounds() const { return dialArea(); }
 
     void paint (juce::Graphics&) override;
@@ -37,7 +39,7 @@ private:
     juce::String title, dimCaption;
     juce::StringArray scaleLabels;
     Size size;
-    bool dimmed = false;
+    bool dimmed = false, compact = false;
     std::unique_ptr<APVTS::SliderAttachment> attachment;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChromeKnob)
@@ -109,5 +111,6 @@ namespace Rack
     void paintEar (juce::Graphics&, juce::Rectangle<float> ear, bool leftSide);
     void paintSectionTitle (juce::Graphics&, juce::Rectangle<float> area, const juce::String& title);
     const juce::Image& panelImage();
+    const juce::Image& stripImage();   // the collapsed rack strip (tools/render3d/panel.py)
     juce::Font seriesFont (float height);   // Pro Partner Pack typeface (Michroma, SIL OFL)   // the rendered rack unit (tools/render3d/panel.py)
 }

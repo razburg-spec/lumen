@@ -112,7 +112,8 @@ void ChromeKnob::paint (juce::Graphics& g)
         const float textW = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), labels[i]);
         const auto p = polar (c, R * 1.08f + labelSize * 0.95f + textW * 0.5f * std::abs (std::sin (a)), a);
         g.setColour (Theme::scale.withAlpha (alpha));
-        g.drawText (labels[i], juce::Rectangle<float> (textW + 8.0f, labelSize + 2.0f).withCentre (p), juce::Justification::centred, false);
+        if (! compact)
+            g.drawText (labels[i], juce::Rectangle<float> (textW + 8.0f, labelSize + 2.0f).withCentre (p), juce::Justification::centred, false);
     }
     // Minor ticks between labelled positions (continuous knobs only).
     if (dynamic_cast<juce::AudioParameterChoice*> (param) == nullptr && steps > 1)
@@ -132,7 +133,7 @@ void ChromeKnob::paint (juce::Graphics& g)
 
     // Title, or the value while the knob is touched.
     const bool showValue = slider.isMouseButtonDown() || (isMouseOverOrDragging (true) && ! dimmed);
-    auto titleArea = juce::Rectangle<float> (0.0f, area.getBottom() + R * 0.30f + labelSize * 0.6f, (float) getWidth(), 16.0f);
+    auto titleArea = juce::Rectangle<float> (0.0f, area.getBottom() + (compact ? R * 0.22f : R * 0.30f + labelSize * 0.6f), (float) getWidth(), 16.0f);
     if (showValue && param != nullptr)
     {
         auto text = param->getCurrentValueAsText();
@@ -255,7 +256,7 @@ void NeedleMeter::paint (juce::Graphics& g)
     if (scale == Scale::gainReduction)
     {
         g.setColour (Theme::vuInk.withAlpha (0.78f));
-        g.setFont (signatureFont (juce::jlimit (13.0f, 26.0f, face.getHeight() * 0.115f)));
+        g.setFont (signatureFont (juce::jlimit (8.0f, 26.0f, face.getHeight() * 0.115f)));
         g.drawText ("Raz Burg AudioCrafts", face.withTrimmedTop (face.getHeight() * 0.035f).withHeight (face.getHeight() * 0.15f),
                     juce::Justification::centred, false);
     }
@@ -566,6 +567,12 @@ namespace Rack
     {
         static auto typeface = juce::Typeface::createSystemTypefaceFor (BinaryData::MichromaRegular_ttf, BinaryData::MichromaRegular_ttfSize);
         return juce::Font (juce::FontOptions (typeface).withHeight (height));
+    }
+
+    const juce::Image& stripImage()
+    {
+        static const juce::Image img = juce::ImageCache::getFromMemory (BinaryData::strip_jpg, BinaryData::strip_jpgSize);
+        return img;
     }
 
     const juce::Image& panelImage()

@@ -1,4 +1,4 @@
-# Renders the Vertex rack unit (without knobs, needles, LEDs and text) as one image:
+# Renders a Pro Partner Pack rack unit (or a collapsed rack strip) (without knobs, needles, LEDs and text) as one image:
 # grey powder-coated frame, black recessed sub-panels with a raised metal lip, meter bezels,
 # rack ears with slots and screws, and wells for the buttons.
 # Usage: python3 panel.py <layout.json> <out.png> <scale> [samples]
@@ -54,7 +54,7 @@ def screw(cx, cy, r):
 for side in (0, 1):
     ex = rx if side == 0 else rx + rw - ear
     e = prism("ear%d" % side, rounded_rect(ex, ry, ear, rh, 3), -T, -0.004, ear_mat)
-    for t in (0.12, 0.88):
+    for t in ((0.12, 0.88) if rh > 300 else (0.5,)):
         cy = ry + rh * t
         cx = ex + ear / 2
         slot = prism("slot", rounded_rect(cx - 7, cy - 12, 14, 24, 7), -T * 2, 0.05)
@@ -66,7 +66,7 @@ for side in (0, 1):
 parts = layout["parts"]
 
 # Meter bezels: black frame with a chrome inner ring around the face (the plugin draws the face).
-for name in ("grMeter",):
+for name in [n for n in ("grMeter", "glueMeter") if n in parts]:
     x, y, w, h = parts[name]
     b = ring(name + "_bezel", rounded_rect(x - 2, y - 2, w + 4, h + 4, 8), rounded_rect(x + 6.5, y + 6.5, w - 13, h - 13, 3), -D, 0.006, bezel_mat)
     bevel(b, 0.008, 3, 30)
@@ -74,21 +74,25 @@ for name in ("grMeter",):
     bevel(c, 0.006, 3, 30)
 
 # Loudness screen: a black glass window in a beveled bezel with a thin chrome edge.
-x, y, w, h = parts["screen"]
-b = ring("screen_bezel", rounded_rect(x - 6, y - 6, w + 12, h + 12, 7), rounded_rect(x, y, w, h, 3), -D, 0.006, bezel_mat)
-bevel(b, 0.008, 3, 30)
-c = ring("screen_ring", rounded_rect(x - 2.5, y - 2.5, w + 5, h + 5, 5), rounded_rect(x, y, w, h, 3), -D, 0.009, chrome)
-bevel(c, 0.005, 3, 30)
+for x, y, w, h in [parts["screen"]] if "screen" in parts else []:
+  b = ring("screen_bezel", rounded_rect(x - 6, y - 6, w + 12, h + 12, 7), rounded_rect(x, y, w, h, 3), -D, 0.006, bezel_mat)
+  bevel(b, 0.008, 3, 30)
+  c = ring("screen_ring", rounded_rect(x - 2.5, y - 2.5, w + 5, h + 5, 5), rounded_rect(x, y, w, h, 3), -D, 0.009, chrome)
+  bevel(c, 0.005, 3, 30)
 
 # LED ladder windows (the plugin draws the LEDs in a 14 px well; the bottom 16 px is the caption).
-for name in ("inMeter", "outMeter"):
+for name in [n for n in ("inMeter", "outMeter") if n in parts]:
     x, y, w, h = parts[name]
     wx, wy, ww, wh = x + w / 2 - 7, y, 14, h - 16
     b = ring(name + "_bezel", rounded_rect(wx - 4, wy - 4, ww + 8, wh + 8, 5), rounded_rect(wx, wy, ww, wh, 3), -D, -D + 0.012, bezel_mat)
     bevel(b, 0.004, 2, 30)
 
 # Wells around the push buttons (key: 24x22, 18 px from the top of the button).
-for name, (x, y, w, h) in layout["buttons"].items():
+buttons = dict(layout.get("buttons", {}))
+for name in ("autoRelease", "syncRelease", "autoGain", "extKey"):   # Gravity lists its buttons with the parts
+    if name in parts:
+        buttons[name] = parts[name]
+for name, (x, y, w, h) in buttons.items():
     kx, ky = x + w / 2 - 12, y + 18
     b = ring(name + "_well", rounded_rect(kx - 4, ky - 4, 32, 30 + 4, 5), rounded_rect(kx - 1, ky - 1, 26, 28, 4), -D, -D + 0.008, bezel_mat)
     bevel(b, 0.003, 2, 30)

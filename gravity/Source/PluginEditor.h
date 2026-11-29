@@ -36,14 +36,14 @@ private:
     ChromeKnob mode;
     NeedleMeter grMeter { NeedleMeter::Scale::gainReduction, "GAIN REDUCTION" };
     NeedleMeter glueMeter { NeedleMeter::Scale::balance, "GLUE", "PUNCH LOSS", "GLUE" };
-    LedLadder inMeter { "IN" }, outMeter { "OUT" };
-    BatSwitch topology { "FB", "FF", "TOPOLOGY" };
-    LampButton extKey { "EXT KEY" };
+    LedLadder inMeter { "In" }, outMeter { "Out" };
+    BatSwitch topology { "FB", "FF", "Topology" };
+    LampButton extKey { "Ext Key" };
     APVTS::ButtonAttachment topologyAttachment, extKeyAttachment;
 
     // Bottom row
     ChromeKnob threshold, ratio, attack, release, detector, scHpf, color, oversample, mix, makeup;
-    LampButton autoRelease { "AUTO" }, syncRelease { "SYNC" }, autoGain { "AUTO GAIN" };
+    LampButton autoRelease { "Auto" }, syncRelease { "Sync" }, autoGain { "Auto Gain" };
     APVTS::ButtonAttachment autoGainAttachment;
     juce::ParameterAttachment releaseModeAttachment;
     int releaseModeShown = -1;

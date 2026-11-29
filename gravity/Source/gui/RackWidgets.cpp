@@ -1,5 +1,6 @@
 #include "RackWidgets.h"
 #include <random>
+#include <map>
 
 namespace
 {
@@ -61,7 +62,7 @@ float ChromeKnob::diameter() const
 {
     switch (size)
     {
-        case Size::large:  return 96.0f;
+        case Size::large:  return 88.0f;
         case Size::medium: return 66.0f;
         case Size::small:  return 46.0f;
     }
@@ -106,10 +107,10 @@ void ChromeKnob::paint (juce::Graphics& g)
         const float t = steps > 1 ? (float) i / (float) (steps - 1) : 0.5f;
         const float a = startAngle + t * (endAngle - startAngle);
         g.setColour (Theme::legend.withAlpha (0.85f * alpha));
-        g.fillEllipse (juce::Rectangle<float> (2.6f, 2.6f).withCentre (polar (c, R * 1.08f, a)));
+        g.fillEllipse (juce::Rectangle<float> (2.6f, 2.6f).withCentre (polar (c, R * 1.16f, a)));
         // Push wide labels out sideways so they never touch the skirt.
         const float textW = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), labels[i]);
-        const auto p = polar (c, R * 1.08f + labelSize * 0.95f + textW * 0.5f * std::abs (std::sin (a)), a);
+        const auto p = polar (c, R * 1.16f + labelSize * 0.95f + textW * 0.5f * std::abs (std::sin (a)), a);
         g.setColour (Theme::scale.withAlpha (alpha));
         g.drawText (labels[i], juce::Rectangle<float> (textW + 8.0f, labelSize + 2.0f).withCentre (p), juce::Justification::centred, false);
     }
@@ -121,17 +122,13 @@ void ChromeKnob::paint (juce::Graphics& g)
         for (int i = 0; i <= minor; ++i)
         {
             const float a = startAngle + (float) i / (float) minor * (endAngle - startAngle);
-            g.fillEllipse (juce::Rectangle<float> (1.4f, 1.4f).withCentre (polar (c, R * 1.08f, a)));
+            g.fillEllipse (juce::Rectangle<float> (1.4f, 1.4f).withCentre (polar (c, R * 1.16f, a)));
         }
     }
 
     Rack::paintKnobBody (g, area, angle, size == Size::small ? 0.7f : (size == Size::large ? 1.3f : 1.0f), alpha);
 
-    if (dimmed)
-    {
-        g.setColour (Theme::panel.withAlpha (0.35f));
-        g.fillEllipse (area);
-    }
+
 
     // Title, or the value while the knob is touched.
     const bool showValue = slider.isMouseButtonDown() || (isMouseOverOrDragging (true) && ! dimmed);
@@ -150,7 +147,7 @@ void ChromeKnob::paint (juce::Graphics& g)
     else
     {
         g.setColour (Theme::legend.withAlpha (dimmed ? 0.6f : 1.0f));
-        g.setFont (Theme::caps (size == Size::small ? 9.5f : 11.0f, 0.1f));
+        g.setFont (Theme::label (size == Size::small ? 11.5f : 13.0f));
         g.drawText (dimmed && dimCaption.isNotEmpty() ? title + "  " + dimCaption : title, titleArea, juce::Justification::centred, false);
     }
 }
@@ -345,7 +342,7 @@ void LedLadder::paint (juce::Graphics& g)
         g.drawText (juce::String ((int) steps[i]), juce::Rectangle<float> (well.getX() - 24.0f, y - 5.0f, 21.0f, 10.0f), juce::Justification::centredRight, false);
     }
     g.setColour (Theme::legend);
-    g.setFont (Theme::caps (9.0f));
+    g.setFont (Theme::label (11.5f));
     g.drawText (caption, captionArea, juce::Justification::centred, false);
 }
 
@@ -358,29 +355,38 @@ void LampButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
     const bool on = getToggleState();
     const float alpha = isEnabled() ? 1.0f : 0.4f;
 
-    // Lamp above the key.
-    const auto lamp = juce::Rectangle<float> (8.0f, 4.0f).withCentre ({ key.getCentreX(), b.getY() + 3.5f });
+    // Round domed lamp above the key.
+    const auto lamp = juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ key.getCentreX(), b.getY() + 3.5f });
     if (on)
     {
-        g.setColour (Theme::amber.withAlpha (0.35f * alpha));
-        g.fillRoundedRectangle (lamp.expanded (3.0f, 2.5f), 3.0f);
+        g.setColour (Theme::amber.withAlpha (0.30f * alpha));
+        g.fillEllipse (lamp.expanded (4.0f));
     }
-    g.setColour ((on ? Theme::amber : Theme::amberDim).withAlpha (alpha));
-    g.fillRoundedRectangle (lamp, 1.5f);
+    g.setColour (juce::Colours::black.withAlpha (0.7f * alpha));
+    g.fillEllipse (lamp.expanded (1.2f));
+    g.setGradientFill (juce::ColourGradient ((on ? Theme::amber.brighter (0.5f) : Theme::amberDim.brighter (0.3f)).withAlpha (alpha), lamp.getCentreX(), lamp.getY() + 1.5f,
+                                             (on ? Theme::amber.darker (0.3f) : Theme::amberDim.darker (0.4f)).withAlpha (alpha), lamp.getCentreX(), lamp.getBottom(), true));
+    g.fillEllipse (lamp);
+    g.setColour (juce::Colours::white.withAlpha ((on ? 0.7f : 0.25f) * alpha));
+    g.fillEllipse (juce::Rectangle<float> (2.4f, 1.6f).withCentre ({ lamp.getCentreX() - 0.8f, lamp.getY() + 2.0f }));
 
-    // Square key.
-    g.setColour (juce::Colours::black.withAlpha (0.5f));
-    g.fillRoundedRectangle (key.translated (0.0f, 2.0f), 3.0f);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (down ? 0xff2a2c2f : 0xff4a4d52), key.getX(), key.getY(),
-                                             juce::Colour (0xff1f2023), key.getX(), key.getBottom(), false));
-    g.fillRoundedRectangle (key, 3.0f);
-    g.setColour (juce::Colours::white.withAlpha (highlighted ? 0.28f : 0.14f));
-    g.drawRoundedRectangle (key.reduced (0.5f), 3.0f, 1.0f);
-    g.setColour (juce::Colours::black.withAlpha (0.25f));
-    g.fillRoundedRectangle (key.reduced (5.0f), 2.0f);
+    // Raised square key: shadow, side wall, then the satin top. Pressed keys sit lower.
+    const float wall = (down || on) ? 2.0f : 4.0f;
+    const auto topFace = key.translated (0.0f, (down || on) ? 2.0f : 0.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.55f * alpha));
+    g.fillRoundedRectangle (key.withHeight (key.getHeight() + 4.0f).translated (1.5f, 2.0f).expanded (1.0f), 3.5f);
+    g.setColour (juce::Colour (0xff141517).withAlpha (alpha));
+    g.fillRoundedRectangle (topFace.withHeight (topFace.getHeight() + wall), 3.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff6a6d72).withAlpha (alpha), topFace.getX(), topFace.getY(),
+                                             juce::Colour (0xff2c2e31).withAlpha (alpha), topFace.getX(), topFace.getBottom(), false));
+    g.fillRoundedRectangle (topFace, 3.0f);
+    g.setColour (juce::Colours::white.withAlpha ((highlighted ? 0.45f : 0.30f) * alpha));
+    g.drawLine (topFace.getX() + 3.0f, topFace.getY() + 0.8f, topFace.getRight() - 3.0f, topFace.getY() + 0.8f, 1.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.18f * alpha));
+    g.fillRoundedRectangle (topFace.reduced (5.0f, 4.5f), 2.0f);
 
     g.setColour (Theme::legend.withAlpha (alpha));
-    g.setFont (Theme::caps (9.0f, 0.08f));
+    g.setFont (Theme::label (11.5f));
     g.drawText (getButtonText(), labelArea, juce::Justification::centred, false);
 }
 
@@ -399,26 +405,72 @@ void BatSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
     g.setColour (! isUp ? Theme::amberInk : Theme::scale);
     g.drawText (down, downArea, juce::Justification::centred, false);
 
-    // Hex nut and the bat lever.
-    const float nut = juce::jmin (b.getWidth(), b.getHeight()) * 0.36f;
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xffd9dadc), c.x - nut, c.y - nut, juce::Colour (0xff55585d), c.x + nut, c.y + nut, false));
-    g.fillEllipse (juce::Rectangle<float> (nut * 2.0f, nut * 2.0f).withCentre (c));
-    g.setColour (juce::Colours::black.withAlpha (0.4f));
-    g.drawEllipse (juce::Rectangle<float> (nut * 2.0f, nut * 2.0f).withCentre (c), 0.8f);
-    const float dir = isUp ? -1.0f : 1.0f;
-    const auto tip = juce::Point<float> (c.x, c.y + dir * nut * 0.95f);
-    juce::Path lever;
-    lever.startNewSubPath (c);
-    lever.lineTo (tip);
-    g.setColour (juce::Colour (0xff3b3d41));
-    g.strokePath (lever, juce::PathStrokeType (nut * 0.62f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (juce::Colour (highlighted ? 0xfff8f9fa : 0xffe2e3e5));
-    g.strokePath (lever, juce::PathStrokeType (nut * 0.44f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (juce::Colours::white);
-    g.fillEllipse (juce::Rectangle<float> (nut * 0.34f, nut * 0.34f).withCentre (tip.translated (-nut * 0.06f, -dir * nut * 0.05f)));
+    // Hex nut, threaded bushing and a chrome bat lever, seen from slightly below the panel's top.
+    const float nut = juce::jmin (b.getWidth(), b.getHeight()) * 0.24f;
+    const float sinE = 0.94f, cosE = 0.34f;
+    const float lever = nut * 2.6f;
+    const float dir = isUp ? 1.0f : -1.0f;
+    const float tilt = 0.80f;   // lever angle from upright
+    // Tip position on screen: the lever leans towards the top (up) or towards the viewer (down).
+    const auto tip = juce::Point<float> (c.x, c.y - lever * (dir * std::sin (tilt) * sinE + std::cos (tilt) * cosE));
+
+    // Shadow of the lever on the panel.
+    {
+        const auto sh = juce::Point<float> (c.x + lever * 0.35f, c.y + lever * 0.25f - dir * lever * 0.30f);
+        g.setColour (juce::Colours::black.withAlpha (0.30f));
+        juce::Path s1; s1.startNewSubPath (c.translated (1.0f, 1.5f)); s1.lineTo (sh);
+        g.strokePath (s1, juce::PathStrokeType (nut * 0.55f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+    // Hex nut.
+    {
+        juce::Path hex;
+        for (int i = 0; i < 6; ++i)
+        {
+            const float a = juce::MathConstants<float>::pi / 6.0f + (float) i * juce::MathConstants<float>::pi / 3.0f;
+            const juce::Point<float> p (c.x + nut * std::cos (a), c.y + nut * std::sin (a) * sinE);
+            if (i == 0) hex.startNewSubPath (p); else hex.lineTo (p);
+        }
+        hex.closeSubPath();
+        g.setColour (juce::Colours::black.withAlpha (0.5f));
+        g.fillPath (hex, juce::AffineTransform::translation (1.2f, 2.4f));
+        g.setColour (juce::Colour (0xff4a4c50));
+        g.fillPath (hex, juce::AffineTransform::translation (0.0f, 1.6f));   // side faces
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffeff0f2), c.x - nut, c.y - nut, juce::Colour (0xff6c6f74), c.x + nut, c.y + nut, false));
+        g.fillPath (hex);
+        g.setColour (juce::Colours::black.withAlpha (0.45f));
+        g.strokePath (hex, juce::PathStrokeType (0.7f));
+        // Bushing.
+        const auto bush = juce::Rectangle<float> (nut * 1.1f, nut * 1.1f * sinE).withCentre (c);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff9fa2a7), bush.getX(), bush.getY(), juce::Colour (0xff2f3134), bush.getRight(), bush.getBottom(), false));
+        g.fillEllipse (bush);
+        g.setColour (juce::Colour (0xff121314));
+        g.fillEllipse (bush.reduced (nut * 0.18f));
+    }
+    // Lever: a tapered chrome rod with a ball end.
+    {
+        const float w0 = nut * 0.42f, w1 = nut * 0.30f;
+        juce::Path rod;
+        rod.startNewSubPath (c.x - w0 * 0.5f, c.y);
+        rod.lineTo (tip.x - w1 * 0.5f, tip.y);
+        rod.lineTo (tip.x + w1 * 0.5f, tip.y);
+        rod.lineTo (c.x + w0 * 0.5f, c.y);
+        rod.closeSubPath();
+        juce::ColourGradient chrome (juce::Colour (0xff8e9196), c.x - w0 * 0.5f, 0.0f, juce::Colour (0xff3b3d41), c.x + w0 * 0.5f, 0.0f, false);
+        chrome.addColour (0.35, juce::Colour (highlighted ? 0xffffffff : 0xfff4f5f7));
+        chrome.addColour (0.55, juce::Colour (0xffb9bcc1));
+        g.setGradientFill (chrome);
+        g.fillPath (rod);
+        const float ballR = nut * (isUp ? 0.30f : 0.36f);   // nearer the viewer when down
+        const auto ball = juce::Rectangle<float> (ballR * 2.0f, ballR * 2.0f).withCentre (tip);
+        g.setGradientFill (juce::ColourGradient (juce::Colours::white, ball.getX() + ballR * 0.6f, ball.getY() + ballR * 0.5f,
+                                                 juce::Colour (0xff55585d), ball.getRight(), ball.getBottom(), true));
+        g.fillEllipse (ball);
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.drawEllipse (ball, 0.6f);
+    }
 
     g.setColour (Theme::legend);
-    g.setFont (Theme::caps (9.0f, 0.08f));
+    g.setFont (Theme::label (11.5f));
     g.drawText (title, titleArea, juce::Justification::centred, false);
 }
 
@@ -451,15 +503,6 @@ namespace Rack
             juce::ignoreUnused (c);
         }
 
-        void softShadow (juce::Graphics& g, juce::Rectangle<float> disc, float lift, float alpha)
-        {
-            for (int i = 6; i >= 1; --i)
-            {
-                const float t = (float) i / 6.0f;
-                g.setColour (juce::Colours::black.withAlpha (alpha * 0.09f * (1.2f - t)));
-                g.fillEllipse (disc.expanded (lift * 1.6f * t).translated (lift * 0.7f, lift * 1.4f));
-            }
-        }
 
         juce::Image makeFaceplate (int w, int h, int skinIndex)
         {
@@ -484,12 +527,12 @@ namespace Rack
             else
             {
                 // Hammertone: a fine dimpled texture of soft light and dark flecks.
-                const int flecks = w * h / 9;
+                const int flecks = w * h / 4;
                 for (int i = 0; i < flecks; ++i)
                 {
                     const float x = u (rng) * r.getWidth(), y = u (rng) * r.getHeight();
-                    const float d = 0.8f + 2.2f * u (rng);
-                    g.setColour ((u (rng) > 0.5f ? juce::Colours::white : juce::Colours::black).withAlpha (0.025f + 0.04f * u (rng)));
+                    const float d = 0.6f + 1.2f * u (rng);
+                    g.setColour ((u (rng) > 0.5f ? juce::Colours::white : juce::Colours::black).withAlpha (0.03f + 0.05f * u (rng)));
                     g.fillEllipse (x, y, d, d);
                 }
             }
@@ -527,107 +570,232 @@ namespace Rack
         paintFaceplate (g, area);
     }
 
+    //==========================================================================
+    // 3D knob: a small ray tracer renders the knob body once per size (it is rotationally
+    // symmetric, so only the pointer moves). The camera looks down at the panel at an angle,
+    // so the side wall of the black skirt and the raised chrome cap are visible.
+    namespace Knob3D
+    {
+        struct V { float x, y, z; };
+        inline V operator+ (V a, V b) { return { a.x + b.x, a.y + b.y, a.z + b.z }; }
+        inline V operator- (V a, V b) { return { a.x - b.x, a.y - b.y, a.z - b.z }; }
+        inline V operator* (V a, float k) { return { a.x * k, a.y * k, a.z * k }; }
+        inline float dot (V a, V b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
+        inline V norm (V a) { const float l = std::sqrt (dot (a, a)); return l > 0.0f ? a * (1.0f / l) : a; }
+
+        constexpr float elevation = 1.22f;             // radians above the panel (about 70 degrees)
+        const float sinE = std::sin (elevation), cosE = std::cos (elevation);
+        constexpr float skirtH = 0.46f, capR = 0.64f, capH = 0.94f;
+        constexpr float extent = 1.5f;                 // image half-size in knob radii
+
+        inline float rounded (float r, float edgeStart, float edgeEnd)
+        {
+            const float u = juce::jlimit (0.0f, 1.0f, (r - edgeStart) / (edgeEnd - edgeStart));
+            return std::sqrt (juce::jmax (0.0f, 1.0f - u * u * u * u));
+        }
+
+        inline float skirtHeight (float r)
+        {
+            if (r >= 1.0f) return 0.0f;
+            const float top = skirtH + 0.05f * (1.0f - juce::jmin (r, 0.9f) / 0.9f);   // gently domed top
+            return top * rounded (r, 0.90f, 1.0f);
+        }
+
+        inline float capHeight (float r)
+        {
+            if (r >= capR) return 0.0f;
+            const float top = capH + 0.06f * (1.0f - r / capR);                         // spun cone
+            return skirtH + (top - skirtH) * rounded (r, capR - 0.07f, capR);
+        }
+
+        inline float height (float r) { return juce::jmax (skirtHeight (r), capHeight (r)); }
+
+        // Studio lighting: a large soft box above and slightly to the left, a dimmer one at the right.
+        inline float env (V R)
+        {
+            const V key = norm ({ -0.35f, 0.62f, 0.70f }), fill = norm ({ 0.75f, 0.25f, 0.60f });
+            const float k = juce::jmax (0.0f, dot (R, key)), f = juce::jmax (0.0f, dot (R, fill));
+            const float sky = juce::jlimit (0.0f, 1.0f, R.z * 0.6f + 0.25f);
+            return 0.025f + 0.10f * sky + 1.6f * std::pow (k, 14.0f) + 0.55f * std::pow (k, 3.0f) + 0.35f * std::pow (f, 10.0f);
+        }
+
+        inline V reflect (V d, V n) { return d - n * (2.0f * dot (d, n)); }
+
+        juce::Image render (int radiusPx)
+        {
+            const int size = juce::roundToInt (2.0f * extent * (float) radiusPx);
+            juce::Image img (juce::Image::ARGB, size, size, true);
+            juce::Image::BitmapData bd (img, juce::Image::BitmapData::writeOnly);
+            const V X { 1.0f, 0.0f, 0.0f }, U { 0.0f, sinE, cosE }, E { 0.0f, -cosE, sinE }, D = E * -1.0f;
+            const float maxH = capH + 0.08f;
+            const float px = 2.0f * extent / (float) size;
+
+            auto shade = [&] (float sx, float sy, float& outR, float& outG, float& outB, float& outA)
+            {
+                const V O = X * sx + U * sy + E * 3.0f;
+                const float t0 = (O.z - maxH) / sinE, t1 = O.z / sinE;
+                auto at = [&] (float t) { return O + D * t; };
+                // Quick reject: rays whose path never comes within the knob's footprint hit the panel.
+                const V a = at (t0), b = at (t1);
+                const float minY = juce::jmin (a.y, b.y), maxY = juce::jmax (a.y, b.y);
+                const float nearestY = juce::jlimit (minY, maxY, 0.0f);
+                bool hit = false;
+                float t = t1;
+                if (std::abs (a.x) < 1.0f && a.x * a.x + nearestY * nearestY < 1.0f)
+                {
+                    const float dt = 0.012f;
+                    float prev = t0;
+                    for (float tt = t0; tt <= t1; tt += dt)
+                    {
+                        const V p = at (tt);
+                        if (p.z <= height (std::sqrt (p.x * p.x + p.y * p.y)))
+                        {
+                            float lo = prev, hi = tt;
+                            for (int i = 0; i < 10; ++i)
+                            {
+                                const float mid = 0.5f * (lo + hi);
+                                const V q = at (mid);
+                                (q.z <= height (std::sqrt (q.x * q.x + q.y * q.y)) ? hi : lo) = mid;
+                            }
+                            t = hi; hit = true;
+                            break;
+                        }
+                        prev = tt;
+                    }
+                }
+                const V p = at (t);
+                const float r = std::sqrt (p.x * p.x + p.y * p.y);
+                if (! hit || p.z < 0.004f)
+                {
+                    // Panel: transparent, with the knob's soft cast shadow and a contact shadow.
+                    const float dx = p.x - 0.16f, dy = p.y + 0.30f;
+                    const float d = std::sqrt (dx * dx + dy * dy);
+                    const float cast = 0.62f * (1.0f - juce::jlimit (0.0f, 1.0f, (d - 0.80f) / 0.65f));
+                    const float contact = 0.55f * (1.0f - juce::jlimit (0.0f, 1.0f, (r - 1.0f) / 0.10f));
+                    outR = outG = outB = 0.0f;
+                    outA = juce::jlimit (0.0f, 0.85f, juce::jmax (cast * cast * 1.2f, contact));
+                    return;
+                }
+                // Surface normal from the height profile.
+                const float e = 0.0015f;
+                const float slope = juce::jlimit (-80.0f, 80.0f, (height (r + e) - height (juce::jmax (0.0f, r - e))) / (2.0f * e));
+                const V radial = r > 1.0e-4f ? V { p.x / r, p.y / r, 0.0f } : V { 0.0f, 1.0f, 0.0f };
+                const V tangent { -radial.y, radial.x, 0.0f };
+                V n = norm ({ -slope * radial.x, -slope * radial.y, 1.0f });
+                const float phi = std::atan2 (p.x, p.y);
+                const bool onCap = r < capR + 0.002f && p.z > skirtH + 0.01f;
+                float col;
+                if (onCap)
+                {
+                    const bool side = r > capR - 0.07f;
+                    if (side)   // knurled rim
+                        n = norm (n + tangent * (0.55f * std::sin (phi * 64.0f)));
+                    // Spun metal: fine concentric grooves spread the reflection along the tangent.
+                    float sum = 0.0f;
+                    static const float spread[] = { -0.6f, -0.3f, 0.0f, 0.3f, 0.6f };
+                    for (float sp : spread)
+                    {
+                        const V nn = norm (n + tangent * (side ? sp * 0.3f : sp));
+                        sum += env (reflect (D, nn));
+                    }
+                    col = 0.015f + 1.05f * sum / 5.0f;
+                    outR = col * 0.95f; outG = col * 0.97f; outB = col * 1.0f;
+                }
+                else
+                {
+                    // Glossy black plastic, a little brighter at grazing angles.
+                    const float cosV = juce::jmax (0.0f, dot (n, E));
+                    const float fres = 0.05f + 0.95f * std::pow (1.0f - cosV, 5.0f);
+                    const V R = reflect (D, n);
+                    const float lambert = juce::jmax (0.0f, dot (n, norm ({ -0.35f, 0.62f, 0.70f })));
+                    const float spec = env (R);
+                    const float keyHit = juce::jmax (0.0f, dot (R, norm ({ -0.35f, 0.62f, 0.70f })));
+                    col = 0.004f + 0.006f * lambert + spec * (0.025f + 0.5f * fres) + 0.45f * std::pow (keyHit, 60.0f);
+                    outR = outG = outB = col;
+                }
+                outA = 1.0f;
+            };
+
+            for (int j = 0; j < size; ++j)
+            {
+                for (int i = 0; i < size; ++i)
+                {
+                    float accR = 0, accG = 0, accB = 0, accA = 0;
+                    for (int sj = 0; sj < 2; ++sj)
+                        for (int si = 0; si < 2; ++si)
+                        {
+                            const float sx = -extent + ((float) i + 0.25f + 0.5f * (float) si) * px;
+                            const float sy = extent - ((float) j + 0.25f + 0.5f * (float) sj) * px;
+                            float r_, g_, b_, a_;
+                            shade (sx, sy, r_, g_, b_, a_);
+                            auto toS = [] (float v) { return std::pow (juce::jlimit (0.0f, 1.0f, v), 1.0f / 2.2f); };
+                            accR += toS (r_) * a_; accG += toS (g_) * a_; accB += toS (b_) * a_; accA += a_;
+                        }
+                    accR *= 0.25f; accG *= 0.25f; accB *= 0.25f; accA *= 0.25f;
+                    bd.setPixelColour (i, j, juce::Colour (juce::PixelARGB ((juce::uint8) juce::roundToInt (accA * 255.0f),
+                                                                            (juce::uint8) juce::roundToInt (accR * 255.0f),
+                                                                            (juce::uint8) juce::roundToInt (accG * 255.0f),
+                                                                            (juce::uint8) juce::roundToInt (accB * 255.0f))));
+                }
+            }
+            return img;
+        }
+
+        const juce::Image& body (int radiusPx)
+        {
+            static std::map<int, juce::Image> cache;
+            auto& img = cache[radiusPx];
+            if (! img.isValid())
+                img = render (radiusPx);
+            return img;
+        }
+
+        // Screen position of a point on the knob (knob radii, z up from the panel).
+        inline juce::Point<float> project (juce::Point<float> c, float R, float x, float y, float z)
+        {
+            return { c.x + x * R, c.y - (y * sinE + z * cosE) * R };
+        }
+
+        inline bool hiddenByCap (float x, float y, float z)
+        {
+            for (int i = 1; i <= 24; ++i)
+            {
+                const float s = (float) i / 24.0f * (capH + 0.1f - z) / sinE;
+                const float px = x, py = y - s * cosE, pz = z + s * sinE;
+                if (pz < capHeight (std::sqrt (px * px + py * py)))
+                    return true;
+            }
+            return false;
+        }
+    }
+
     void paintKnobBody (juce::Graphics& g, juce::Rectangle<float> area, float angle, float scaleFactor, float alpha)
     {
+        juce::ignoreUnused (scaleFactor);
         const auto c = area.getCentre();
         const float R = area.getWidth() * 0.5f;
-        softShadow (g, area, 4.0f * scaleFactor, alpha);
+        constexpr float oversampling = 2.5f;
+        const auto& img = Knob3D::body (juce::roundToInt (R * oversampling));
+        const float half = Knob3D::extent * R;
+        g.setOpacity (alpha);
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImage (img, juce::Rectangle<float> (2.0f * half, 2.0f * half).withCentre (c), juce::RectanglePlacement::stretchToFit);
 
-        auto pointer = [&] (float from, float to, juce::Colour colour, float width)
+        // Pointer: a white line printed on the top of the skirt, hidden where the cap is in front of it.
+        const float dx = std::sin (angle), dy = std::cos (angle);
+        juce::Path line;
+        bool started = false;
+        for (int i = 0; i <= 16; ++i)
         {
-            g.setColour (colour.withAlpha (alpha));
-            g.drawLine (juce::Line<float> (polar (c, from, angle), polar (c, to, angle)), width);
-        };
-
-        switch (Theme::knobStyle)
-        {
-            case Theme::KnobStyle::chromeOnBlackSkirt:
-            {
-                // Black skirt: a short cylinder (side wall), then its top face.
-                const auto skirt = area.reduced (R * 0.02f);
-                g.setColour (juce::Colour (0xff050506).withAlpha (alpha));
-                g.fillEllipse (skirt.translated (0.0f, 2.5f * scaleFactor));
-                g.setGradientFill (juce::ColourGradient (juce::Colour (0xff303135), c.x - R * 0.5f, skirt.getY(),
-                                                         juce::Colour (0xff0b0b0c), c.x + R * 0.4f, skirt.getBottom(), false));
-                g.fillEllipse (skirt);
-                g.setColour (juce::Colours::white.withAlpha (0.10f * alpha));
-                g.drawEllipse (skirt.reduced (0.6f), 0.8f);
-                pointer (R * 0.70f, R * 0.97f, Theme::lightPanel ? juce::Colours::white : Theme::legend, 2.0f * scaleFactor);
-
-                // Chrome cap with a knurled rim.
-                const float capR = R * 0.66f;
-                const auto cap = juce::Rectangle<float> (capR * 2.0f, capR * 2.0f).withCentre (c);
-                g.setColour (juce::Colour (0xff2a2b2e).withAlpha (alpha));
-                g.fillEllipse (cap.translated (0.0f, 2.0f * scaleFactor));
-                paintTurnedMetal (g, cap, 0.66f, 0.30f, alpha, angle * 0.0f);
-                const int knurls = juce::roundToInt (60.0f * scaleFactor);
-                for (int i = 0; i < knurls; ++i)
-                {
-                    const float a = (float) i / (float) knurls * juce::MathConstants<float>::twoPi + angle;
-                    g.setColour (juce::Colours::black.withAlpha (0.30f * alpha));
-                    g.drawLine (juce::Line<float> (polar (c, capR * 0.84f, a), polar (c, capR, a)), 1.0f);
-                }
-                const auto face = cap.reduced (capR * 0.17f);
-                paintTurnedMetal (g, face, 0.72f, 0.24f, alpha);
-                g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.0f), c.x, c.y,
-                                                         juce::Colours::black.withAlpha (0.25f * alpha), c.x + capR, c.y + capR, true));
-                g.fillEllipse (cap);
-                g.setColour (juce::Colours::black.withAlpha (0.5f * alpha));
-                g.drawEllipse (cap, 0.8f);
-                pointer (capR * 0.22f, capR * 0.80f, juce::Colour (0xff141416), 1.9f * scaleFactor);
-                break;
-            }
-
-            case Theme::KnobStyle::solidAluminium:
-            {
-                // One-piece machined aluminium knob with a fluted grip and an engraved line.
-                g.setColour (juce::Colour (0xff3d3f43).withAlpha (alpha));
-                g.fillEllipse (area.translated (0.0f, 3.5f * scaleFactor));
-                paintTurnedMetal (g, area, 0.62f, 0.22f, alpha, angle);
-                const int flutes = juce::roundToInt (28.0f * scaleFactor);
-                for (int i = 0; i < flutes; ++i)
-                {
-                    const float a = (float) i / (float) flutes * juce::MathConstants<float>::twoPi + angle;
-                    g.setColour (juce::Colours::black.withAlpha (0.28f * alpha));
-                    g.drawLine (juce::Line<float> (polar (c, R * 0.80f, a), polar (c, R * 0.995f, a)), 1.6f * scaleFactor);
-                    g.setColour (juce::Colours::white.withAlpha (0.18f * alpha));
-                    g.drawLine (juce::Line<float> (polar (c, R * 0.80f, a + 0.03f), polar (c, R * 0.995f, a + 0.03f)), 0.8f);
-                }
-                const auto top = area.reduced (R * 0.22f);
-                g.setColour (juce::Colours::black.withAlpha (0.35f * alpha));
-                g.drawEllipse (top.translated (0.0f, 0.8f), 1.2f);
-                paintTurnedMetal (g, top, 0.74f, 0.18f, alpha);
-                g.setColour (juce::Colours::white.withAlpha (0.35f * alpha));
-                g.drawEllipse (top.translated (0.0f, -0.4f), 0.6f);
-                g.setColour (juce::Colours::black.withAlpha (0.55f * alpha));
-                g.drawEllipse (area, 0.9f);
-                pointer (R * 0.12f, R * 0.74f, juce::Colour (0xff111113), 2.2f * scaleFactor);
-                break;
-            }
-
-            case Theme::KnobStyle::blackWithSilverCap:
-            {
-                // Black fluted body with a polished aluminium insert and a white line.
-                g.setColour (juce::Colour (0xff020203).withAlpha (alpha));
-                g.fillEllipse (area.translated (0.0f, 3.0f * scaleFactor));
-                g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3b3f), c.x - R * 0.6f, area.getY(),
-                                                         juce::Colour (0xff070708), c.x + R * 0.5f, area.getBottom(), false));
-                g.fillEllipse (area);
-                const int flutes = juce::roundToInt (24.0f * scaleFactor);
-                for (int i = 0; i < flutes; ++i)
-                {
-                    const float a = (float) i / (float) flutes * juce::MathConstants<float>::twoPi + angle;
-                    g.setColour (juce::Colours::white.withAlpha (0.07f * alpha));
-                    g.drawLine (juce::Line<float> (polar (c, R * 0.72f, a), polar (c, R * 0.99f, a)), 1.2f * scaleFactor);
-                }
-                const auto insert = area.reduced (R * 0.36f);
-                g.setColour (juce::Colours::black.withAlpha (0.6f * alpha));
-                g.fillEllipse (insert.expanded (1.5f));
-                paintTurnedMetal (g, insert, 0.70f, 0.26f, alpha);
-                pointer (R * 0.70f, R * 0.97f, juce::Colours::white, 2.2f * scaleFactor);
-                break;
-            }
+            const float rr = 0.71f + 0.19f * (float) i / 16.0f;
+            const float z = Knob3D::skirtHeight (rr) + 0.004f;
+            if (Knob3D::hiddenByCap (dx * rr, dy * rr, z)) { started = false; continue; }
+            const auto pt = Knob3D::project (c, R, dx * rr, dy * rr, z);
+            if (! started) { line.startNewSubPath (pt); started = true; }
+            else line.lineTo (pt);
         }
+        g.setColour (juce::Colour (0xfff4f2ec).withAlpha (alpha));
+        g.strokePath (line, juce::PathStrokeType (juce::jmax (1.4f, R * 0.06f), juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
     }
 
     void paintScrew (juce::Graphics& g, juce::Point<float> c, float r, float angle)
@@ -648,20 +816,72 @@ namespace Rack
         }
     }
 
+    namespace
+    {
+        // Fine grain for the black sub-panels (a tile, so it stays cheap to paint).
+        const juce::Image& grainTile()
+        {
+            static juce::Image tile = []
+            {
+                juce::Image img (juce::Image::ARGB, 128, 128, true);
+                std::mt19937 rng (11);
+                std::uniform_real_distribution<float> u (0.0f, 1.0f);
+                for (int y = 0; y < 128; ++y)
+                    for (int x = 0; x < 128; ++x)
+                    {
+                        const float v = u (rng);
+                        img.setPixelAt (x, y, (v > 0.5f ? juce::Colours::white : juce::Colours::black).withAlpha (0.045f * std::abs (v - 0.5f) * 2.0f));
+                    }
+                return img;
+            }();
+            return tile;
+        }
+    }
+
     void paintSection (juce::Graphics& g, juce::Rectangle<float> area, const juce::String& title)
     {
-        // Engraved outline: a dark cut with a lit lower lip, so it reads as machined into the plate.
-        g.setColour (juce::Colours::black.withAlpha (Theme::lightPanel ? 0.05f : 0.10f));
-        g.fillRoundedRectangle (area, 8.0f);
-        g.setColour (juce::Colours::black.withAlpha (Theme::lightPanel ? 0.40f : 0.60f));
-        g.drawRoundedRectangle (area, 8.0f, 1.3f);
-        g.setColour (juce::Colours::white.withAlpha (Theme::lightPanel ? 0.65f : 0.16f));
-        g.drawRoundedRectangle (area.translated (0.0f, 1.2f), 8.0f, 0.9f);
+        constexpr float corner = 9.0f;
+        if (Theme::insetSections)
+        {
+            // A black sub-panel set into the frame: a bevelled metal lip, then the recessed face.
+            g.setColour (juce::Colours::black.withAlpha (0.35f));
+            g.fillRoundedRectangle (area.expanded (3.0f).translated (0.0f, 1.5f), corner + 3.0f);
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff9a9ca0), 0.0f, area.getY() - 2.5f,
+                                                     juce::Colour (0xff36373a), 0.0f, area.getBottom() + 2.5f, false));
+            g.fillRoundedRectangle (area.expanded (2.5f), corner + 2.5f);
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1d1e20), 0.0f, area.getY(),
+                                                     juce::Colour (0xff111213), 0.0f, area.getBottom(), false));
+            g.fillRoundedRectangle (area, corner);
+            g.setTiledImageFill (grainTile(), 0, 0, 1.0f);
+            g.fillRoundedRectangle (area, corner);
+            {
+                juce::Graphics::ScopedSaveState state (g);
+                juce::Path clip;
+                clip.addRoundedRectangle (area, corner);
+                g.reduceClipRegion (clip);
+                g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.60f), 0.0f, area.getY(),
+                                                         juce::Colours::black.withAlpha (0.0f), 0.0f, area.getY() + 12.0f, false));
+                g.fillRect (area.withHeight (12.0f));
+                g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.35f), area.getX(), 0.0f,
+                                                         juce::Colours::black.withAlpha (0.0f), area.getX() + 8.0f, 0.0f, false));
+                g.fillRect (area.withWidth (8.0f));
+            }
+            g.setColour (juce::Colours::black.withAlpha (0.8f));
+            g.drawRoundedRectangle (area, corner, 1.0f);
+        }
+        else
+        {
+            // Outlined section on the grey panel: a fine raised rule.
+            g.setColour (juce::Colours::black.withAlpha (0.35f));
+            g.drawRoundedRectangle (area.translated (0.0f, 1.3f), corner, 1.4f);
+            g.setColour (juce::Colour (0xffb4b6ba).withAlpha (0.85f));
+            g.drawRoundedRectangle (area, corner, 1.4f);
+        }
         if (title.isNotEmpty())
         {
             g.setColour (Theme::legend);
-            g.setFont (Theme::caps (11.0f, 0.18f));
-            g.drawText (title, area.withHeight (22.0f).translated (0.0f, 4.0f), juce::Justification::centred, false);
+            g.setFont (Theme::label (14.0f));
+            g.drawText (title, area.withHeight (22.0f).translated (0.0f, 5.0f), juce::Justification::centred, false);
         }
     }
 

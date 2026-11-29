@@ -23,7 +23,7 @@ namespace Theme
     inline const juce::Colour brandCyan   { 0xffffd08a };   // light amber (headings)
 
     // Rack hardware. These follow the selected skin (see applySkin); the defaults are "Studio Grey".
-    inline juce::Colour panel      { 0xff34363a };
+    inline juce::Colour panel      { 0xff4a4c50 };
     inline juce::Colour legend     { 0xfff1efe9 };   // screen-printed labels
     inline juce::Colour scale      { 0xffc9c6be };   // knob scale numbers
     inline juce::Colour amber      { 0xffffae36 };
@@ -37,41 +37,29 @@ namespace Theme
     inline const juce::Colour ledYellow { 0xfff4d34a };
     inline const juce::Colour ledRed    { 0xffff4a38 };
 
-    // Skin: the finish of the faceplate and the style of the knobs.
+    // Skin: how the panel is built. Both follow the reference principle: a grey metal frame with
+    // either black recessed sub-panels or outlined grey sections.
     enum class Finish { hammertone, brushed };
-    enum class KnobStyle { chromeOnBlackSkirt, solidAluminium, blackWithSilverCap };
     inline int skin = 0;
     inline Finish finish = Finish::hammertone;
-    inline KnobStyle knobStyle = KnobStyle::chromeOnBlackSkirt;
-    inline bool lightPanel = false;   // dark legends on a light faceplate
+    inline bool lightPanel = false;      // dark legends on a light faceplate (unused by the current skins)
+    inline bool insetSections = true;    // black recessed sub-panels
 
     inline const juce::StringArray& skinNames()
     {
-        static const juce::StringArray n { "Studio Grey", "Black Edition", "Silver Mastering" };
+        static const juce::StringArray n { "Black Inset", "Grey Panel" };
         return n;
     }
 
     inline void applySkin (int index)
     {
-        skin = juce::jlimit (0, 2, index);
-        switch (skin)
-        {
-            case 1:   // Black Edition: black anodised brushed aluminium, solid aluminium knobs, amber meters
-                panel = juce::Colour (0xff1b1c1e); legend = juce::Colour (0xfff3f3f1); scale = juce::Colour (0xffb9b9b6);
-                vuFace = juce::Colour (0xfffad48a); vuFaceEdge = juce::Colour (0xffd99a3a); vuInk = juce::Colour (0xff2b1d0e);
-                finish = Finish::brushed; knobStyle = KnobStyle::solidAluminium; lightPanel = false; amberInk = amber;
-                break;
-            case 2:   // Silver Mastering: satin silver faceplate, black knobs with silver caps, cream meters
-                panel = juce::Colour (0xffb8bbbf); legend = juce::Colour (0xff17181b); scale = juce::Colour (0xff34363a);
-                vuFace = juce::Colour (0xfff7edd2); vuFaceEdge = juce::Colour (0xffd9c08a); vuInk = juce::Colour (0xff23211d);
-                finish = Finish::brushed; knobStyle = KnobStyle::blackWithSilverCap; lightPanel = true; amberInk = juce::Colour (0xff9a4f00);
-                break;
-            default:  // Studio Grey: grey hammertone, chrome knobs on black skirts, cream meters
-                panel = juce::Colour (0xff34363a); legend = juce::Colour (0xfff1efe9); scale = juce::Colour (0xffc9c6be);
-                vuFace = juce::Colour (0xfff6e8c0); vuFaceEdge = juce::Colour (0xffd8b46a); vuInk = juce::Colour (0xff2a2620);
-                finish = Finish::hammertone; knobStyle = KnobStyle::chromeOnBlackSkirt; lightPanel = false; amberInk = amber;
-                break;
-        }
+        skin = juce::jlimit (0, 1, index);
+        panel = juce::Colour (skin == 0 ? 0xff4a4c50 : 0xff505257);
+        legend = juce::Colour (0xfff2f1ee);
+        scale = juce::Colour (0xffc8c7c3);
+        amberInk = amber;
+        finish = Finish::hammertone;
+        insetSections = skin == 0;
     }
 
     inline juce::Font font (float height, bool bold = false)
@@ -79,7 +67,13 @@ namespace Theme
         return juce::Font (juce::FontOptions (height, bold ? juce::Font::bold : juce::Font::plain));
     }
 
-    // Small spaced capitals used for every label.
+    // Panel legends in the reference style: Title Case, bold, no extra spacing.
+    inline juce::Font label (float height)
+    {
+        return font (height, true);
+    }
+
+    // Small spaced capitals.
     inline juce::Font caps (float height, float kerning = 0.12f)
     {
         return font (height, true).withExtraKerningFactor (kerning);

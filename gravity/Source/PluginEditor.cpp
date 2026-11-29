@@ -31,26 +31,26 @@ namespace
 //==============================================================================
 GravityView::GravityView (GravityProcessor& p)
     : processor (p),
-      mode       (p.apvts, ParamID::mode,       "MODE",        ChromeKnob::Size::large),
+      mode       (p.apvts, ParamID::mode,       "Mode",        ChromeKnob::Size::large),
       topologyAttachment (p.apvts, ParamID::topology, topology),
       extKeyAttachment   (p.apvts, ParamID::extKey, extKey),
-      threshold  (p.apvts, ParamID::threshold,  "THRESHOLD"),
-      ratio      (p.apvts, ParamID::ratio,      "RATIO"),
-      attack     (p.apvts, ParamID::attack,     "ATTACK"),
-      release    (p.apvts, ParamID::release,    "RELEASE"),
-      detector   (p.apvts, ParamID::detector,   "PEAK / AVG"),
+      threshold  (p.apvts, ParamID::threshold,  "Threshold"),
+      ratio      (p.apvts, ParamID::ratio,      "Ratio"),
+      attack     (p.apvts, ParamID::attack,     "Attack"),
+      release    (p.apvts, ParamID::release,    "Release"),
+      detector   (p.apvts, ParamID::detector,   "Peak / Avg"),
       scHpf      (p.apvts, ParamID::scHpf,      "SC HPF"),
-      color      (p.apvts, ParamID::color,      "COLOR"),
-      oversample (p.apvts, ParamID::oversample, "OVERSAMPLE",  ChromeKnob::Size::small),
-      mix        (p.apvts, ParamID::mix,        "MIX"),
-      makeup     (p.apvts, ParamID::makeup,     "MAKEUP"),
+      color      (p.apvts, ParamID::color,      "Color"),
+      oversample (p.apvts, ParamID::oversample, "Oversample",  ChromeKnob::Size::small),
+      mix        (p.apvts, ParamID::mix,        "Mix"),
+      makeup     (p.apvts, ParamID::makeup,     "Makeup"),
       autoGainAttachment (p.apvts, ParamID::autoGain, autoGain),
       releaseModeAttachment (*p.apvts.getParameter (ParamID::releaseMode), [this] (float) { updateReleaseControls(); }),
       presets (p.apvts, p.history),
       licence (*p.licence),
       licenceBadge (*p.licence, activationStyle())
 {
-    mode.setScaleLabels ({ "VCA", "VARI-MU", "DIODE", "DISCRETE", "DIGITAL" });
+    mode.setScaleLabels ({ "VCA", "Vari-Mu", "Diode", "Discrete", "Digital" });
     threshold.setScaleLabels ({ "-40", "-32", "-24", "-16", "-8", "0" });
     ratio.setScaleLabels ({ "1", "1.5", "2", "3", "4", "6", "10", "20" });
     attack.setScaleLabels ({ ".1", ".3", "1", "3", "10", "30" });
@@ -143,7 +143,7 @@ void GravityView::updateReleaseControls()
             release.setScaleLabels (scaleFor (processor.apvts, ParamID::release, 6, [] (float v)
                                     { return v >= 1000.0f ? juce::String (v / 1000.0f, 1) + "s" : juce::String (juce::roundToInt (v / 10.0f) * 10); }));
         }
-        release.setDimmed (m == 1, "AUTO");
+        release.setDimmed (m == 1, "(Auto)");
         releaseModeShown = m;
     }
 }
@@ -250,11 +250,11 @@ void GravityView::paint (juce::Graphics& g)
 
     Rack::paintSection (g, modeSection.toFloat(), {});
     Rack::paintSection (g, meterSection.toFloat(), {});
-    Rack::paintSection (g, glueSection.toFloat(), "BALANCE");
-    Rack::paintSection (g, compSection.toFloat(), "COMPRESSOR");
-    Rack::paintSection (g, detSection.toFloat(), "DETECTOR");
-    Rack::paintSection (g, colourSection.toFloat(), "COLOR");
-    Rack::paintSection (g, outSection.toFloat(), "OUTPUT");
+    Rack::paintSection (g, glueSection.toFloat(), "Balance");
+    Rack::paintSection (g, compSection.toFloat(), "Compressor");
+    Rack::paintSection (g, detSection.toFloat(), "Detector");
+    Rack::paintSection (g, colourSection.toFloat(), "Color");
+    Rack::paintSection (g, outSection.toFloat(), "Output");
 
     // Model name, screen-printed on the left like a unit's front panel.
     {
@@ -326,7 +326,7 @@ void GravityView::resized()
     top.removeFromRight (12);
     meterSection = top;
 
-    mode.setBounds (modeSection.withTrimmedTop (62).withTrimmedBottom (34).withSizeKeepingCentre (296, 156));
+    mode.setBounds (modeSection.withTrimmedTop (68).withTrimmedBottom (30).withSizeKeepingCentre (296, 156));
     {
         auto m = meterSection.reduced (14, 14);
         inMeter.setBounds (m.removeFromLeft (60));
@@ -338,7 +338,7 @@ void GravityView::resized()
         glueMeter.setBounds (gsec.removeFromTop (118).withSizeKeepingCentre (230, 118));
         gsec.removeFromTop (8);
         auto row = gsec.withSizeKeepingCentre (220, gsec.getHeight());
-        topology.setBounds (row.removeFromLeft (100).withSizeKeepingCentre (70, 76));
+        topology.setBounds (row.removeFromLeft (100).withSizeKeepingCentre (70, 92));
         row.removeFromLeft (20);
         extKey.setBounds (row.removeFromLeft (100).withSizeKeepingCentre (70, 50));
     }

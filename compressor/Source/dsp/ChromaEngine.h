@@ -35,6 +35,7 @@ public:
     struct Meters
     {
         std::atomic<float> inputPeak { 0.0f }, outputPeak { 0.0f }, gainReductionDb { 0.0f };
+        std::atomic<float> blockGainReductionDb { 0.0f };   // largest GR of the last block (host meter)
         std::atomic<bool> externalKeyMissing { false };
     };
 

@@ -370,12 +370,12 @@ void LampButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     auto b = getLocalBounds().toFloat();
     auto labelArea = b.removeFromBottom (14.0f);
-    const auto key = b.withSizeKeepingCentre (24.0f, 22.0f).withY (b.getY() + 10.0f);
+    const auto key = b.withSizeKeepingCentre (24.0f, 22.0f).withY (b.getY() + 18.0f);
     const bool on = getToggleState();
     const float alpha = isEnabled() ? 1.0f : 0.4f;
 
     // Round domed lamp above the key.
-    const auto lamp = juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ key.getCentreX(), b.getY() + 3.5f });
+    const auto lamp = juce::Rectangle<float> (7.0f, 7.0f).withCentre ({ key.getCentreX(), b.getY() + 8.0f });
     if (on)
     {
         g.setColour (Theme::amber.withAlpha (0.30f * alpha));
@@ -418,7 +418,7 @@ void BatSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
     const auto upArea = b.removeFromTop (12.0f), downArea = b.removeFromBottom (12.0f);
     const auto c = b.getCentre();
 
-    g.setFont (Theme::caps (8.5f, 0.06f));
+    g.setFont (Theme::label (10.5f));
     g.setColour (isUp ? Theme::amberInk : Theme::scale);
     g.drawText (up, upArea, juce::Justification::centred, false);
     g.setColour (! isUp ? Theme::amberInk : Theme::scale);

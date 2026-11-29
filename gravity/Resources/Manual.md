@@ -24,7 +24,7 @@ Gravity is a stereo bus compressor with five modes. The controls are the same in
 - Peak / AVG: what the compressor reacts to. PEAK reacts to every transient; AVG reacts to the average level, which is smoother and more musical. Anything in between blends the two.
 - SC HPF: keeps the low end from pushing the compressor. It only changes what the detector hears; the sound stays full.
 - EXT KEY: compress from the host's sidechain input instead of the track (route a sidechain in your DAW).
-- Topology: FF (feed-forward) listens to the input and is tight and exact. FB (feedback) listens to the output, which is smoother and more forgiving.
+- Topology: Feed-forward listens to the input and is tight and exact. Feedback listens to the output, which is smoother and more forgiving.
 
 ## Color
 
@@ -41,7 +41,7 @@ Gravity is a stereo bus compressor with five modes. The controls are the same in
 
 - Gain Reduction: how much the compressor is reducing the level right now.
 - IN and OUT: input and output level.
-- Balance (Glue / Punch Loss): shows whether the compression is helping. The needle moves toward GLUE when the level swings of the music are being smoothed, and toward PUNCH LOSS when the transients (the peaks above the average level) are being flattened more than the music is being glued. If it leans toward Punch Loss, try a slower attack, a lower ratio or more AVG.
+- Glue Meter (Squash / Glue): shows whether the compression is helping. The needle moves toward GLUE when the level swings of the music are being smoothed into one cohesive sound, and toward SQUASH when the transients (the peaks above the average level) are being flattened more than the music is being glued. The readout shows both amounts in dB. If it leans toward Squash, try a slower attack, a lower ratio or more AVG.
 
 ## Tips
 

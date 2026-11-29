@@ -35,9 +35,9 @@ private:
     // Top row
     ChromeKnob mode;
     NeedleMeter grMeter { NeedleMeter::Scale::gainReduction, "GAIN REDUCTION" };
-    NeedleMeter glueMeter { NeedleMeter::Scale::balance, "GLUE", "PUNCH LOSS", "GLUE" };
+    NeedleMeter glueMeter { NeedleMeter::Scale::balance, "", "SQUASH", "GLUE" };
     LedLadder inMeter { "In" }, outMeter { "Out" };
-    BatSwitch topology { "FB", "FF", "Topology" };
+    BatSwitch topology { "Feedback", "Feed-forward", "Topology" };
     LampButton extKey { "Ext Key" };
     APVTS::ButtonAttachment topologyAttachment, extKeyAttachment;
 

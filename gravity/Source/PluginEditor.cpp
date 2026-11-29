@@ -67,8 +67,8 @@ GravityView::GravityView (GravityProcessor& p)
 
     mode.slider.setTooltip (juce::String ("VCA: ") + GravityModes::blurb (0) + "\nVari-Mu: " + GravityModes::blurb (1)
                             + "\nDiode: " + GravityModes::blurb (2) + "\nDiscrete: " + GravityModes::blurb (3) + "\nDigital: " + GravityModes::blurb (4));
-    topology.setTooltip ("FF (feed-forward): the detector listens to the input. Tight and exact.\n"
-                         "FB (feedback): the detector listens to the output. Smoother and more forgiving.");
+    topology.setTooltip ("Feed-forward: the detector listens to the input. Tight and exact.\n"
+                         "Feedback: the detector listens to the output. Smoother and more forgiving.");
     extKey.setTooltip ("Compress from the host's sidechain input instead of the track");
     threshold.slider.setTooltip ("Level where compression starts");
     ratio.slider.setTooltip ("How strongly the level is reduced above the threshold");
@@ -199,7 +199,7 @@ void GravityView::poll()
 
     const float glue = m.glueDb.load(), punch = m.punchLossDb.load();
     glueMeter.setValue ((glue - juce::jmax (0.0f, punch)) / 4.0f);
-    glueMeter.setReadout ("glue " + dbText (glue) + "   punch " + dbText (-punch));
+    glueMeter.setReadout ("glue " + dbText (glue) + " dB   transients " + dbText (-punch) + " dB");
 
     if (processor.apvts.getRawParameterValue (ParamID::autoGain)->load() > 0.5f)
         grMeter.setReadout ("auto gain " + dbText (m.autoGainDb.load()) + " dB");
@@ -250,7 +250,7 @@ void GravityView::paint (juce::Graphics& g)
 
     Rack::paintSection (g, modeSection.toFloat(), {});
     Rack::paintSection (g, meterSection.toFloat(), {});
-    Rack::paintSection (g, glueSection.toFloat(), "Balance");
+    Rack::paintSection (g, glueSection.toFloat(), "Glue Meter");
     Rack::paintSection (g, compSection.toFloat(), "Compressor");
     Rack::paintSection (g, detSection.toFloat(), "Detector");
     Rack::paintSection (g, colourSection.toFloat(), "Color");
@@ -338,9 +338,9 @@ void GravityView::resized()
         glueMeter.setBounds (gsec.removeFromTop (118).withSizeKeepingCentre (230, 118));
         gsec.removeFromTop (8);
         auto row = gsec.withSizeKeepingCentre (220, gsec.getHeight());
-        topology.setBounds (row.removeFromLeft (100).withSizeKeepingCentre (70, 92));
+        topology.setBounds (row.removeFromLeft (100).withSizeKeepingCentre (100, 92));
         row.removeFromLeft (20);
-        extKey.setBounds (row.removeFromLeft (100).withSizeKeepingCentre (70, 50));
+        extKey.setBounds (row.removeFromLeft (100).withSizeKeepingCentre (70, 58));
     }
 
     // Bottom row: compressor | detector | color | output.
@@ -373,10 +373,10 @@ void GravityView::resized()
     const int buttonY = compSection.getY() + 34 + 136;
     {
         const auto rel = release.getBounds();
-        autoRelease.setBounds (rel.getCentreX() - 50, buttonY, 48, 44);
-        syncRelease.setBounds (rel.getCentreX() + 2, buttonY, 48, 44);
+        autoRelease.setBounds (rel.getCentreX() - 50, buttonY - 8, 48, 54);
+        syncRelease.setBounds (rel.getCentreX() + 2, buttonY - 8, 48, 54);
     }
-    autoGain.setBounds (makeup.getBounds().getCentreX() - 34, buttonY, 68, 44);
+    autoGain.setBounds (makeup.getBounds().getCentreX() - 34, buttonY - 8, 68, 54);
     repaint();
 }
 

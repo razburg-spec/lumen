@@ -1,0 +1,86 @@
+#pragma once
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "PluginProcessor.h"
+#include "gui/RbaLookAndFeel.h"
+#include "gui/RackWidgets.h"
+#include "gui/Toolbar.h"
+#include <rba/UpdateBanner.h>
+#include <rba/ActivationPanel.h>
+
+// The whole interface, laid out at a fixed design size and scaled as a unit.
+// Styled as one rack unit (the Pro Partner Pack look), so it can later sit in the Pro Partner Rack.
+class GravityView : public juce::Component,
+                    private juce::ChangeListener
+{
+public:
+    static constexpr int designWidth = 1260, designHeight = 640;
+
+    explicit GravityView (GravityProcessor&);
+    ~GravityView() override;
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+    void poll();
+
+private:
+    void changeListenerCallback (juce::ChangeBroadcaster*) override;
+    void showManual (bool show);
+    void showActivation (bool show);
+    void updateHistoryButtons();
+    void updateReleaseControls();
+    void setReleaseMode (int mode);
+
+    GravityProcessor& processor;
+
+    // Top row
+    ChromeKnob mode;
+    NeedleMeter grMeter { NeedleMeter::Scale::gainReduction, "GAIN REDUCTION" };
+    NeedleMeter glueMeter { NeedleMeter::Scale::balance, "GLUE", "PUNCH LOSS", "GLUE" };
+    LedLadder inMeter { "IN" }, outMeter { "OUT" };
+    BatSwitch topology { "FB", "FF", "TOPOLOGY" };
+    LampButton extKey { "EXT KEY" };
+    APVTS::ButtonAttachment topologyAttachment, extKeyAttachment;
+
+    // Bottom row
+    ChromeKnob threshold, ratio, attack, release, detector, scHpf, color, oversample, mix, makeup;
+    LampButton autoRelease { "AUTO" }, syncRelease { "SYNC" }, autoGain { "AUTO GAIN" };
+    APVTS::ButtonAttachment autoGainAttachment;
+    juce::ParameterAttachment releaseModeAttachment;
+    int releaseModeShown = -1;
+
+    juce::Rectangle<int> rackArea, modeSection, meterSection, glueSection, compSection, detSection, colourSection, outSection;
+
+    // Toolbar
+    PresetBar presets;
+    ToolButton undoButton { "Undo", ToolButton::Glyph::undo }, redoButton { "Redo", ToolButton::Glyph::redo },
+               resetButton { "Reset" }, helpButton { "User guide", ToolButton::Glyph::help };
+    std::unique_ptr<ManualPanel> manual;
+
+    rba::Activation& licence;
+    rba::ActivationBadge licenceBadge;
+    std::unique_ptr<rba::ActivationPanel> activation;
+
+    rba::UpdateBanner update { "Gravity", "gravity", JucePlugin_VersionString,
+                               { Theme::surface, Theme::line, Theme::text, Theme::muted, Theme::amber } };
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GravityView)
+};
+
+class GravityEditor : public juce::AudioProcessorEditor,
+                      private juce::Timer
+{
+public:
+    explicit GravityEditor (GravityProcessor&);
+    ~GravityEditor() override;
+
+    void resized() override;
+
+private:
+    void timerCallback() override { view.poll(); }
+
+    RbaLookAndFeel lookAndFeel;
+    juce::TooltipWindow tooltips { this, 600 };
+    GravityView view;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GravityEditor)
+};

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<VertexState rbaStateVersion="1" rbaPluginVersion="0.1.0">
+  <PARAM id="autoRelease" value="1.0"/>
+  <PARAM id="bassFreq" value="74.0"/>
+  <PARAM id="bassProtect" value="42.0"/>
+  <PARAM id="ceiling" value="-3.5"/>
+  <PARAM id="delta" value="1.0"/>
+  <PARAM id="dither" value="1.0"/>
+  <PARAM id="input" value="15.10000038146973"/>
+  <PARAM id="levelMatch" value="0.0"/>
+  <PARAM id="lookahead" value="0.8499999642372131"/>
+  <PARAM id="mode" value="0.0"/>
+  <PARAM id="monoBass" value="125.0"/>
+  <PARAM id="oversample" value="1.0"/>
+  <PARAM id="phase" value="0.0"/>
+  <PARAM id="release" value="456.1000061035156"/>
+  <PARAM id="renderOs" value="2.0"/>
+  <PARAM id="soft" value="0.0"/>
+  <PARAM id="target" value="3.0"/>
+  <PARAM id="truePeak" value="0.0"/>
+  <PARAM id="warmth" value="40.0"/>
+  <PARAM id="width" value="158.0"/>
+</VertexState>

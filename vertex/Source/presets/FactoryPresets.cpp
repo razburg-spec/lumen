@@ -11,6 +11,31 @@ namespace
         // Release 100 ms Auto, Lookahead 1.5 ms Soft, 4x (16x offline), linear phase.
         // Choice parameters by label: mode, oversample, renderOs, phase, dither, target.
         return {
+            // Classic Styles: the familiar characters of well-known mastering limiters, described by how they behave.
+            { "Classic Styles", "Transparent",          { v ("input", 4.0f), v ("ceiling", -1.0f), v ("release", 150), v ("lookahead", 2.0f) } },
+            { "Classic Styles", "Allround",             { v ("input", 5.0f), v ("ceiling", -1.0f), v ("release", 100), v ("lookahead", 1.5f), v ("bassProtect", 20) } },
+            { "Classic Styles", "Punchy",               { v ("input", 6.0f), v ("ceiling", -1.0f), v ("release", 60), v ("autoRelease", 0), v ("lookahead", 0.6f),
+                                                          v ("soft", 0) } },
+            { "Classic Styles", "Dynamic",              { v ("input", 4.0f), v ("ceiling", -1.0f), v ("release", 250), v ("lookahead", 3.0f), v ("bassProtect", 25) } },
+            { "Classic Styles", "Aggressive",           { v ("input", 9.0f), v ("ceiling", -0.5f), v ("release", 25), v ("autoRelease", 0), v ("lookahead", 0.4f),
+                                                          v ("soft", 0) } },
+            { "Classic Styles", "Modern Loud",          { v ("input", 9.0f), v ("ceiling", -1.0f), v ("release", 50), v ("lookahead", 1.0f), v ("bassProtect", 45),
+                                                          c ("oversample", "8x"), c ("renderOs", "32x") } },
+            { "Classic Styles", "Safe",                 { v ("input", 3.0f), v ("ceiling", -1.0f), v ("release", 400), v ("lookahead", 5.0f) } },
+            { "Classic Styles", "Bus Limiter",          { v ("input", 4.0f), v ("ceiling", -2.0f), v ("release", 80), v ("lookahead", 1.0f) } },
+            { "Classic Styles", "Brickwall Classic",    { v ("input", 6.0f), v ("ceiling", -0.3f), v ("truePeak", 0), v ("release", 30), v ("lookahead", 1.5f),
+                                                          v ("soft", 0), c ("oversample", "1x"), c ("renderOs", "Same") } },
+            { "Classic Styles", "Smart Release Maximizer", { v ("input", 7.0f), v ("ceiling", -1.0f), v ("release", 120), v ("lookahead", 2.0f), v ("bassProtect", 30) } },
+            { "Classic Styles", "Clipper-Style Edge",   { v ("input", 8.0f), v ("ceiling", -0.5f), v ("release", 5), v ("autoRelease", 0), v ("lookahead", 0.0f) } },
+            { "Classic Styles", "Valve Limiter",        { c ("mode", "Ember"), v ("warmth", 50), v ("input", 5.0f), v ("ceiling", -1.0f), v ("release", 300),
+                                                          v ("autoRelease", 0) } },
+            { "Classic Styles", "Optical Leveler",      { c ("mode", "Ember"), v ("warmth", 30), v ("input", 4.0f), v ("ceiling", -1.0f), v ("release", 600),
+                                                          v ("lookahead", 5.0f) } },
+            { "Classic Styles", "Broadcast Leveler",    { v ("input", 5.0f), v ("ceiling", -2.0f), v ("release", 800), v ("lookahead", 5.0f), v ("bassProtect", 30),
+                                                          c ("target", "Broadcast EBU -23") } },
+            { "Classic Styles", "Vintage Console Limiter", { c ("mode", "Ember"), v ("warmth", 65), v ("input", 6.0f), v ("ceiling", -0.5f), v ("release", 150),
+                                                          v ("lookahead", 0.8f) } },
+
             // Streaming: loud enough, never squashed, -1 dBTP so the encoders stay clean.
             { "Streaming", "Streaming -14 Clean",   { v ("input", 4.0f), v ("ceiling", -1.0f), c ("target", "Streaming -14") } },
             { "Streaming", "Streaming -14 Warm",    { c ("mode", "Ember"), v ("warmth", 30), v ("input", 4.0f), v ("ceiling", -1.0f), c ("target", "Streaming -14") } },

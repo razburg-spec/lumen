@@ -61,8 +61,9 @@ The line at the bottom shows the oversampling in use and the latency Vertex repo
 
 ## Presets
 
-32 factory presets in four groups. Each is a starting point; set Input for the loudness you want.
+47 factory presets in five groups. Each is a starting point; set Input for the loudness you want.
 
+- Classic Styles: the familiar characters of well-known mastering limiters: Transparent, Allround, Punchy, Dynamic, Aggressive, Modern Loud, Safe, Bus Limiter, Brickwall Classic, Smart Release Maximizer, Clipper-Style Edge, Valve Limiter, Optical Leveler, Broadcast Leveler, Vintage Console Limiter.
 - Streaming: Streaming -14 Clean, Streaming -14 Warm, Open -16, Dense -11, Podcast -16.
 - Genre: Pop Polish, EDM Club Loud, Hip-Hop Heavy Low End, Trap 808 Safe, Rock Wall, Metal Density, Techno Drive, House Bounce, R&B Smooth, Acoustic Natural, Jazz Open, Orchestral & Film, Lo-Fi Warm.
 - Ember: Valve Glow, Gentle Valve Touch, Hot Valve Drive, Analog Warmth Master.

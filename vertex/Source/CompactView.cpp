@@ -61,7 +61,7 @@ void VertexCompact::paint (juce::Graphics& g)
     auto txt = [] (float v) { return v <= -99.0f ? juce::String ("--") : juce::String (v, 1); };
     g.setColour (juce::Colour (0xfff3d9a6));
     g.setFont (Theme::font (10.5f, true));
-    g.drawText ("S " + txt (st) + "   I " + txt (integ) + " LUFS", lcd.reduced (6.0f, 0.0f), juce::Justification::centredLeft, false);
+    g.drawFittedText ("S " + txt (st) + "   I " + txt (integ) + " LUFS", lcd.reduced (6.0f, 0.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
 }
 
 void VertexCompact::resized()

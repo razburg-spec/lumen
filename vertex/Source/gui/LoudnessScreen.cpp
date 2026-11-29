@@ -49,6 +49,8 @@ void LoudnessScreen::paint (juce::Graphics& g)
     // Faint glass sheen.
     g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.045f), b.getX(), b.getY(), juce::Colours::transparentWhite, b.getX(), b.getCentreY(), false));
     g.fillRoundedRectangle (b.reduced (1.0f), 3.0f);
+    // Nothing may spill past the glass, whatever the fonts or the scale.
+    g.reduceClipRegion (b.reduced (2.0f).toNearestInt());
 
     // Rolling waveform with gain reduction.
     const auto w = waveArea();
@@ -119,10 +121,10 @@ void LoudnessScreen::paint (juce::Graphics& g)
         auto c = r.withX (r.getX() + cellW * (float) i).withWidth (cellW);
         g.setColour (inkDim);
         g.setFont (Theme::caps (8.0f, 0.10f));
-        g.drawText (cells[i].label, c.removeFromTop (12.0f), juce::Justification::centredLeft, false);
+        g.drawFittedText (cells[i].label, c.removeFromTop (12.0f).withTrimmedRight (4.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.7f);
         g.setColour (cells[i].colour);
         g.setFont (Theme::font (cells[i].big ? 22.0f : 17.0f, true));
-        g.drawText (cells[i].value, c.removeFromTop (26.0f), juce::Justification::centredLeft, false);
+        g.drawFittedText (cells[i].value, c.removeFromTop (26.0f).withTrimmedRight (6.0f).toNearestInt(), juce::Justification::centredLeft, 1, 0.6f);
     }
 
     // Target line and correlation.
@@ -136,8 +138,8 @@ void LoudnessScreen::paint (juce::Graphics& g)
     else if (engine.assistant.state.load() == VertexEngine::Assistant::listening)
     {
         g.setColour (ink);
-        g.drawText ("Assistant listening... play the loudest part of the song  " + juce::String (juce::roundToInt (engine.assistant.progress.load() * 100.0f)) + "%",
-                    bottomRow, juce::Justification::centredLeft, false);
+        g.drawFittedText ("Assistant listening... play the loudest part of the song  " + juce::String (juce::roundToInt (engine.assistant.progress.load() * 100.0f)) + "%",
+                          bottomRow.toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
     }
     else
     {
@@ -148,19 +150,24 @@ void LoudnessScreen::paint (juce::Graphics& g)
             const float d = integ - t.lufs;
             line << "     " << (d >= 0 ? "+" : "") << juce::String (d, 1) << " LU";
         }
-        g.drawText (line, bottomRow, juce::Justification::centredLeft, false);
+        // Correlation meter on the right, its -1 / +1 labels inside the row.
+        auto meterRow = bottomRow.removeFromRight (140.0f);
+        bottomRow.removeFromRight (10.0f);
+        g.drawFittedText (line, bottomRow.toNearestInt(), juce::Justification::centredLeft, 1, 0.75f);
 
-        const float corr = m.correlation.load();
-        auto cr = bottomRow.removeFromRight (120.0f).withSizeKeepingCentre (120.0f, 8.0f);
+        const float corr = juce::jlimit (-1.0f, 1.0f, m.correlation.load());
+        g.setFont (Theme::font (8.5f, true));
+        auto minusLabel = meterRow.removeFromLeft (14.0f);
+        auto plusLabel = meterRow.removeFromRight (14.0f);
+        auto cr = meterRow.reduced (3.0f, 0.0f).withSizeKeepingCentre (meterRow.getWidth() - 6.0f, 8.0f);
         g.setColour (inkDim.withAlpha (0.3f));
         g.fillRoundedRectangle (cr, 2.0f);
         const float cx = cr.getCentreX() + corr * cr.getWidth() * 0.5f;
         g.setColour (corr < 0.0f ? grRed : okGreen);
-        g.fillRect (juce::Rectangle<float> (juce::jmin (cx, cr.getCentreX()), cr.getY(), std::abs (cx - cr.getCentreX()) + 1.0f, cr.getHeight()));
+        g.fillRect (juce::Rectangle<float> (juce::jmin (cx, cr.getCentreX()), cr.getY(), std::abs (cx - cr.getCentreX()), cr.getHeight()).getIntersection (cr));
         g.setColour (inkDim);
-        g.setFont (Theme::font (8.5f, true));
-        g.drawText ("-1", cr.translated (-14.0f, 0.0f).withWidth (12.0f).expanded (0.0f, 3.0f), juce::Justification::centredRight, false);
-        g.drawText ("+1", cr.withX (cr.getRight() + 2.0f).withWidth (14.0f).expanded (0.0f, 3.0f), juce::Justification::centredLeft, false);
+        g.drawText ("-1", minusLabel, juce::Justification::centredRight, false);
+        g.drawText ("+1", plusLabel, juce::Justification::centredLeft, false);
     }
 }
 

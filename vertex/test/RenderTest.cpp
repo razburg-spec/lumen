@@ -325,6 +325,66 @@ int main()
         check (truePeakDb (buf, 4800) <= -0.995, "Bass Protect 100%: TP ceiling holds", truePeakDb (buf, 4800));
     }
 
+    // 12b. Bass Protect never thins out sustained bass: an 808-like line under the ceiling keeps its level.
+    {
+        auto lowLevel = [] (float bass)
+        {
+            VertexEngine e; e.prepare (fs, block, 2);
+            auto p = limiting (9.0f, -1.0f); p.bassProtect = bass;
+            auto buf = music (4.0, 0.2f);   // soft kick, the bass line dominates
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < buf.getNumSamples(); ++i)
+                    buf.setSample (c, i, buf.getSample (c, i) + 0.35f * (float) std::sin (twoPi * 45.0 * i / fs));
+            run (e, buf, p);
+            juce::dsp::IIR::Filter<float> lp; lp.coefficients = juce::dsp::IIR::Coefficients<float>::makeLowPass (fs, 70.0);
+            double s = 0; int k = 0;
+            for (int i = 0; i < buf.getNumSamples(); ++i)
+            {
+                const float y = lp.processSample (buf.getSample (0, i));
+                if (i > 48000) { s += y * y; ++k; }
+            }
+            return 10.0 * std::log10 (s / k);
+        };
+        const double d = lowLevel (1.0f) - lowLevel (0.0f);
+        check (d > -1.0, "Bass Protect 100%: sustained bass level drops less than 1 dB", d);
+    }
+
+    // 15b. Width: widening keeps the level, never inverts the correlation, and leaves the low side alone.
+    {
+        auto st = music (3.0, 0.3f);
+        for (int i = 0; i < st.getNumSamples(); ++i)   // add a little stereo air and a low side component
+        {
+            const float air = 0.06f * (float) std::sin (twoPi * 3000.0 * i / fs), lowSide = 0.05f * (float) std::sin (twoPi * 70.0 * i / fs);
+            st.setSample (0, i, st.getSample (0, i) + air + lowSide);
+            st.setSample (1, i, st.getSample (1, i) - air - lowSide);
+        }
+        VertexEngine e; e.prepare (fs, block, 2);
+        auto p = limiting (0.0f, 0.0f); p.width = 2.0f; p.oversamplingStages = 0;
+        auto out = st;
+        run (e, out, p);
+        const int lat = e.latencyFor (p);
+        const double lvl = rmsDb (out, 48000 + lat, out.getNumSamples()) - rmsDb (st, 48000, out.getNumSamples() - lat);
+        check (std::abs (lvl) < 0.5, "Width 200%: overall level unchanged (dB)", lvl);
+        double lr = 0, ll = 0, rr = 0;
+        for (int i = 48000; i < out.getNumSamples(); ++i)
+        {
+            const double a = out.getSample (0, i), b = out.getSample (1, i);
+            lr += a * b; ll += a * a; rr += b * b;
+        }
+        check (lr / std::sqrt (ll * rr) >= -0.01, "Width 200%: correlation stays positive", lr / std::sqrt (ll * rr));
+        juce::dsp::IIR::Filter<float> lpIn, lpOut;
+        lpIn.coefficients = lpOut.coefficients = juce::dsp::IIR::Coefficients<float>::makeLowPass (fs, 100.0);
+        double si = 0, so = 0;
+        for (int i = 0; i < out.getNumSamples() - lat; ++i)
+        {
+            const float a = lpIn.processSample (0.5f * (st.getSample (0, i) - st.getSample (1, i)));
+            const float b = lpOut.processSample (0.5f * (out.getSample (0, i + lat) - out.getSample (1, i + lat)));
+            if (i > 48000) { si += a * a; so += b * b; }
+        }
+        const double lowSide = 10.0 * std::log10 (so / si);
+        check (lowSide < 2.0, "Width 200%: the low side is not boosted (dB)", lowSide);
+    }
+
     // 13. Delta: the normal output plus the delta output give back the driven input.
     {
         auto p = limiting (5.0f, -1.0f);   // delta is clipped at 0 dBFS for safety, keep it under that here

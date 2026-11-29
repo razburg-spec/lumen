@@ -8,8 +8,10 @@ True-peak mastering limiter, second plug-in of the Pro Partner Pack (paid subscr
   the same at every factor, so real time and bounce line up.
 - Look-ahead (0 to 5 ms) with a linear or soft (S-curve) envelope that provably meets every peak in time.
 - Release with program-dependent Auto mode.
-- Bass Protect: linear-phase low-band split that takes its own share of the reduction (no kick pumping).
-- Stereo: Width (M/S) and Mono Bass (4th-order side high-pass) before the limiter.
+- Bass Protect: on low-end hits (a kick) the low band takes up to 8 dB of the reduction itself and recovers in ~60 ms,
+  so the kick no longer pumps the mix; sustained bass is limited with everything else (never thinned out).
+- Stereo: Width (widening above 250 Hz only, correlation-safe, level-compensated; narrowing on the whole side) and
+  Mono Bass (4th-order side high-pass) before the limiter.
 - Delta, Level Match, TPDF dither (24/20/16 bit), loudness targets.
 - Meters: gain-reduction VU, In/Out ladders, loudness screen (rolling waveform with GR, momentary, short term,
   integrated, LRA, true-peak max, correlation), and an assistant that proposes a starting point for the target.

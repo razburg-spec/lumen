@@ -86,9 +86,9 @@ VertexView::VertexView (VertexProcessor& p)
     lookahead.slider.setTooltip ("How far ahead the limiter looks, so it can meet each peak gently instead of clipping it");
     soft.setTooltip ("Soft envelope: S-shaped gain curve around each peak (smoothest); off: linear ramp (snappier)");
     assist.setTooltip ("Assistant: play the loudest part of the song for 12 seconds and Vertex proposes a starting point for the target");
-    bassProtect.slider.setTooltip ("Bass Protect: lets the low end take its own share of the limiting, so the kick no longer pumps the whole mix");
+    bassProtect.slider.setTooltip ("Bass Protect: on kick hits the low end takes its own share of the limiting, so the kick no longer pumps the mix. Sustained bass is never thinned out");
     bassFreq.slider.setTooltip ("Where Bass Protect splits the low end from the rest");
-    width.slider.setTooltip ("Stereo width (100% = unchanged). The limiter after it catches any peaks the widening adds");
+    width.slider.setTooltip ("Stereo width (100% = unchanged). Widening works above 250 Hz only, stays mono-compatible and keeps the level");
     monoBass.slider.setTooltip ("Folds the stereo low end to mono below this frequency (keeps the sub solid on every system)");
     oversample.slider.setTooltip ("Oversampling while you play (CPU vs. accuracy)");
     renderOs.slider.setTooltip ("Oversampling when the host renders offline (bounce / export). = uses the real-time setting");

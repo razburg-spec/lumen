@@ -65,7 +65,6 @@ private:
     std::unique_ptr<rba::ActivationPanel> activation;
     std::unique_ptr<rba::UpdateBanner> update;
     juce::OwnedArray<RackSlot> slots;
-    juce::Rectangle<int> razorSlot;
     int designHeight = 0;
 };
 

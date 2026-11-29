@@ -3,7 +3,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal binary")
 
-project(ProPartnerRack VERSION 0.1.0 LANGUAGES C CXX)
+project(ProPartnerRack VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -61,6 +61,7 @@ macro(rack_unit_resources NAME DIR)
 endmacro()
 rack_unit_resources(Gravity gravity)
 rack_unit_resources(Vertex vertex)
+rack_unit_resources(Razor razor)
 
 # Each unit source file is compiled through a small generated wrapper that puts it in its namespace.
 set(UNIT_WRAPPERS)
@@ -81,12 +82,16 @@ rack_unit(gravity GravityBin gravity
 rack_unit(vertex VertexBin vertex
     PluginProcessor.cpp PluginEditor.cpp CompactView.cpp Parameters.cpp dsp/VertexEngine.cpp dsp/Loudness.cpp
     gui/RbaLookAndFeel.cpp gui/Widgets.cpp gui/RackWidgets.cpp gui/Toolbar.cpp gui/LoudnessScreen.cpp presets/FactoryPresets.cpp)
+rack_unit(razor RazorBin razor
+    PluginProcessor.cpp PluginEditor.cpp CompactView.cpp Parameters.cpp dsp/RazorEngine.cpp
+    gui/RbaLookAndFeel.cpp gui/Widgets.cpp gui/RackWidgets.cpp gui/Toolbar.cpp gui/ClipScreen.cpp presets/FactoryPresets.cpp)
 
 target_sources(ProPartnerRack PRIVATE
     Source/RackProcessor.cpp
     Source/RackEditor.cpp
     Source/GravityUnit.cpp
     Source/VertexUnit.cpp
+    Source/RazorUnit.cpp
     ${UNIT_WRAPPERS}
     ${PACK_ROOT}/shared/rba/UpdateChecker.cpp
     ${PACK_ROOT}/shared/rba/UpdateBanner.cpp
@@ -103,7 +108,7 @@ target_compile_definitions(ProPartnerRack PUBLIC
     JUCE_DISPLAY_SPLASH_SCREEN=0)
 
 target_link_libraries(ProPartnerRack
-    PRIVATE GravityBin VertexBin juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography
+    PRIVATE GravityBin VertexBin RazorBin juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography
     PUBLIC juce::juce_recommended_config_flags juce::juce_recommended_lto_flags juce::juce_recommended_warning_flags)
 
 option(RACK_SCREENSHOT_TOOL "Build the screenshot tool" OFF)
@@ -112,5 +117,5 @@ if(RACK_SCREENSHOT_TOOL)
     target_sources(RackScreenshot PRIVATE tools/Screenshot.cpp)
     target_compile_definitions(RackScreenshot PRIVATE $<TARGET_PROPERTY:ProPartnerRack,COMPILE_DEFINITIONS>)
     target_include_directories(RackScreenshot PRIVATE $<TARGET_PROPERTY:ProPartnerRack,INCLUDE_DIRECTORIES>)
-    target_link_libraries(RackScreenshot PRIVATE ProPartnerRack GravityBin VertexBin juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography)
+    target_link_libraries(RackScreenshot PRIVATE ProPartnerRack GravityBin VertexBin RazorBin juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography)
 endif()

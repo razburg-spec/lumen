@@ -29,3 +29,4 @@ public:
 
 std::unique_ptr<RackUnit> makeGravityUnit();
 std::unique_ptr<RackUnit> makeVertexUnit();
+std::unique_ptr<RackUnit> makeRazorUnit();

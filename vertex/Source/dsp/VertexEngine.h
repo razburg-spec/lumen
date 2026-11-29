@@ -11,8 +11,11 @@
 //                                                                      Delta: what the limiter took out
 //
 // Limiter: look-ahead envelope (hold, release, one or two moving averages for a soft curve) on the
-// oversampled signal, stereo linked. Bass Protect splits the signal at Bass Freq and lets the low band
-// take its own share of the reduction, so a kick no longer ducks the whole mix. The guard after the
+// oversampled signal, stereo linked. Bass Protect splits the signal at Bass Freq; when a low-end *hit*
+// (a kick) pushes into the ceiling, the low band takes up to 8 dB of that reduction itself and recovers
+// within ~60 ms, so the kick no longer ducks the whole mix. Sustained bass is limited with the rest of
+// the mix, so the low end is never thinned out. Width widens above 250 Hz only, stops before the sides
+// outweigh the centre and keeps the overall level (energy) unchanged. The guard after the
 // downsampler measures true peak per ITU-R BS.1770-4 (4x interpolation) and catches whatever the
 // reconstruction filters add, so the output never exceeds the ceiling on a BS.1770 meter.
 //
@@ -145,8 +148,12 @@ private:
     juce::AudioBuffer<float> raw;
     juce::SmoothedValue<float> inputGain, widthGain, outGain;
     float prevWarmth = 0.0f, prevBass = 0.0f, prevCeiling = 1.0f, prevKnee = 0.0f;   // ramped per block
-    Svf monoSplit[2], bassSplit[2];
+    Svf monoSplit[2], bassSplit[2], widthSplit;
+    float widthHz = -1.0f, powMid = 0, powSide = 0, powSideHigh = 0, widthComp = 1.0f;
     float monoHz = -1.0f, bassHz = -1.0f;
+    // Bass Protect: low-band hit detector
+    float lowFast = 0, lowSlow = 0, lowHit = 0;
+    float lowFastDecay = 0.99f, lowSlowAttack = 0.001f, lowSlowRelease = 0.0001f, lowHitUp = 0.01f, lowHitDown = 0.001f;
 
     vtx::LookaheadEnvelope mainEnv, bassEnv, guardEnv;
     vtx::Delay lowDelay[2], fullDelay[2], osPad[2], guardDelay[2];

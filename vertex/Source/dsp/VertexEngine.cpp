@@ -67,7 +67,9 @@ void VertexEngine::reset()
         dcIn[c] = dcOut[c] = 0.0f;
         ditherError[c] = 0.0f;
     }
-    monoSplit[0].reset(); monoSplit[1].reset();
+    monoSplit[0].reset(); monoSplit[1].reset(); widthSplit.reset();
+    lowFast = lowSlow = lowHit = 0.0f;
+    powMid = powSide = powSideHigh = 0.0f; widthComp = 1.0f;
     corrLR = corrLL = corrRR = 0.0f;
     histCounter = 0; histIn = histOut = histGr = 0.0f;
 }
@@ -202,26 +204,63 @@ void VertexEngine::stereoStage (juce::AudioBuffer<float>& main, int n, const Par
     widthGain.setTargetValue (juce::jlimit (0.0f, 2.0f, p.width));
     const bool mono = p.monoBassHz > 0.0f;
     if (! mono && ! widthGain.isSmoothing() && std::abs (widthGain.getTargetValue() - 1.0f) < 1.0e-6f)
+    {
+        widthComp = 1.0f;
         return;   // untouched
+    }
     if (mono && std::abs (p.monoBassHz - monoHz) > 0.01f)
     {
         monoSplit[0].set (p.monoBassHz, fs);
         monoSplit[1].set (p.monoBassHz, fs);
         monoHz = p.monoBassHz;
     }
+    // Width works above the low end only: below ~250 Hz (or the Mono Bass frequency, if higher)
+    // the side keeps its own level, so widening never adds boom or out-of-phase bass.
+    const float splitHz = juce::jmax (250.0f, p.monoBassHz);
+    if (std::abs (splitHz - widthHz) > 0.01f)
+    {
+        widthSplit.set (splitHz, fs);
+        widthHz = splitHz;
+    }
+    const float powCoeff = (float) (1.0 - std::exp (-1.0 / (0.3 * fs)));
+    const float compCoeff = (float) (1.0 - std::exp (-1.0 / (0.5 * fs)));
+
     auto* l = main.getWritePointer (0);
     auto* r = main.getWritePointer (1);
     for (int i = 0; i < n; ++i)
     {
-        const float w = widthGain.getNextValue();
-        const float m = 0.5f * (l[i] + r[i]);
+        const float wTarget = widthGain.getNextValue();
+        float m = 0.5f * (l[i] + r[i]);
         float s = 0.5f * (l[i] - r[i]);
         // Mono Bass: 4th-order high-pass on the side signal only (the mid keeps all its low end).
         if (mono)
             s = monoSplit[1].highpass (monoSplit[0].highpass (s));
-        s *= w;
-        l[i] = m + s;
-        r[i] = m - s;
+        const float sLow = widthSplit.lowpass (s);
+        const float sHigh = s - sLow;   // complementary: sLow + sHigh = s exactly
+
+        powMid += (m * m - powMid) * powCoeff;
+        powSide += (s * s - powSide) * powCoeff;
+        powSideHigh += (sHigh * sHigh - powSideHigh) * powCoeff;
+
+        // Widening stops before the sides outweigh the centre (correlation would go negative).
+        float w = wTarget;
+        if (w > 1.0f && powSideHigh > 1.0e-12f)
+        {
+            const float room = powMid - (powSide - powSideHigh);   // what the high side may grow to
+            const float maxW = room > powSideHigh ? std::sqrt (room / powSideHigh) : 1.0f;
+            w = juce::jlimit (1.0f, wTarget, maxW);
+        }
+        // Narrowing works on the whole side (0% = mono); widening only above the split.
+        const float sOut = w < 1.0f ? w * s : sLow + w * sHigh;
+
+        // Loudness compensation: the total energy (mid + side) stays where it was, within +-3 dB.
+        const float before = powMid + powSide;
+        const float after = w < 1.0f ? powMid + w * w * powSide : powMid + (powSide - powSideHigh) + w * w * powSideHigh;
+        const float target = after > 1.0e-12f && before > 1.0e-12f ? juce::jlimit (0.708f, 1.413f, std::sqrt (before / after)) : 1.0f;
+        widthComp += (target - widthComp) * compCoeff;
+
+        l[i] = widthComp * (m + sOut);
+        r[i] = widthComp * (m - sOut);
     }
 }
 
@@ -236,7 +275,13 @@ void VertexEngine::limitOversampled (juce::dsp::AudioBlock<float>& block, const 
     // Release: Ember breathes a little slower, like a valve limiter.
     const float relMs = juce::jlimit (1.0f, 2000.0f, p.releaseMs) * (ember ? 1.4f : 1.0f);
     mainEnv.setRelease ((float) (relMs * osRate / 1000.0), p.autoRelease, (float) (0.06 * osRate));
-    bassEnv.setRelease ((float) (juce::jmax (120.0f, relMs * 2.0f) * osRate / 1000.0), false);
+    // The low band recovers as fast as a kick decays, so it never stays thinned out.
+    bassEnv.setRelease ((float) (60.0 * osRate / 1000.0), false);
+    lowFastDecay = (float) std::exp (-1.0 / (0.004 * osRate));
+    lowSlowAttack = (float) (1.0 - std::exp (-1.0 / (0.03 * osRate)));
+    lowSlowRelease = (float) (1.0 - std::exp (-1.0 / (0.25 * osRate)));
+    lowHitUp = (float) (1.0 - std::exp (-1.0 / (0.001 * osRate)));
+    lowHitDown = (float) (1.0 - std::exp (-1.0 / (0.06 * osRate)));
 
     if (std::abs (p.bassFreqHz - bassHz) > 0.01f || bassHz < 0.0f)
     {
@@ -298,19 +343,39 @@ void VertexEngine::limitOversampled (juce::dsp::AudioBlock<float>& block, const 
                 low[c] = bassSplit[c].lowpass (xs);
             x[c] = xs;
             high[c] = xs - low[c];
+        }
 
+        // Bass Protect acts on low-end *hits* (a kick) only: a fast and a slow envelope of the low
+        // band tell an attack from sustained bass. Sustained bass (an 808, a bass line) is limited
+        // with the rest of the mix, so the low end is never thinned out.
+        float hit = 0.0f;
+        if (bass > 0.0f)
+        {
+            float la = std::abs (low[0]);
+            if (nc > 1) la = std::max (la, std::abs (low[1]));
+            lowFast = std::max (la, lowFast * lowFastDecay);
+            lowSlow += (lowFast - lowSlow) * (lowFast > lowSlow ? lowSlowAttack : lowSlowRelease);
+            const float target = lowFast > 1.0e-4f ? juce::jlimit (0.0f, 1.0f, (lowFast / (lowSlow + 1.0e-9f) - 1.05f) / 0.6f) : 0.0f;
+            lowHit += (target - lowHit) * (target > lowHit ? lowHitUp : lowHitDown);
+            hit = lowHit;
+        }
+        const float share = bass * hit;
+
+        for (int c = 0; c < nc; ++c)
+        {
+            const float xs = x[c];
             float gT = 1.0f;
             const float ax = std::abs (xs);
-            if (bass > 0.0f && ax > ceil)
+            if (share > 0.0f && ax > ceil)
             {
-                // The low band alone takes its share of the reduction this sample needs.
+                // The low band alone takes its share of the reduction this sample needs (at most 8 dB).
                 const float s = xs >= 0.0f ? 1.0f : -1.0f;
                 const float lowS = low[c] * s, highS = high[c] * s;
                 float g = 1.0f;
                 if (lowS > 1.0e-9f)
-                    g = juce::jlimit (0.0f, 1.0f, (ceil - highS) / lowS);
-                gT = 1.0f - bass * (1.0f - g);
-                bassReq = std::max (bassReq, juce::jmin (12.0f, -gainToDb (std::max (gT, 0.25f))));
+                    g = juce::jlimit (0.4f, 1.0f, (ceil - highS) / lowS);
+                gT = 1.0f - share * (1.0f - g);
+                bassReq = std::max (bassReq, -gainToDb (gT));
             }
             est[c] = gT < 1.0f ? gT * low[c] + high[c] : xs;
         }

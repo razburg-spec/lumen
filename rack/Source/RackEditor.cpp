@@ -25,6 +25,7 @@ namespace
     {
         if (key == "gravity") return { "GRAVITY", "BUS COMPRESSOR" };
         if (key == "vertex")  return { "VERTEX", "TRUE-PEAK LIMITER" };
+        if (key == "razor")   return { "RAZOR", "CLIPPER" };
         return { "UNIT", "" };
     }
 
@@ -265,8 +266,6 @@ void RackView::rebuild()
         s->setBounds (0, y, designWidth, s->getDesignHeight());
         y += s->getDesignHeight() + gap;
     }
-    razorSlot = { 0, y, designWidth, RackSlot::stripHeight };
-    y += RackSlot::stripHeight + gap;
     const int h = y - gap + footerHeight;
     const bool changed = h != designHeight;
     designHeight = h;
@@ -304,24 +303,6 @@ void RackView::paint (juce::Graphics& g)
     paintFlowArrow (g, earX, (float) topHeight - 12.0f, (float) topHeight);
     for (auto* s : slots)
         paintFlowArrow (g, earX, (float) s->getBottom(), (float) s->getBottom() + gap);
-
-    // Placeholder for the third unit, still in development.
-    {
-        auto r = razorSlot.toFloat().reduced (10.0f, 5.0f);
-        g.setOpacity (0.35f);
-        g.drawImage (Rack::stripImage(), r, juce::RectanglePlacement::stretchToFit);
-        g.setOpacity (1.0f);
-        g.setColour (Theme::legend.withAlpha (0.55f));
-        g.setFont (Theme::font (18.0f, true).withExtraKerningFactor (0.28f));
-        auto t = r.reduced (72.0f, 0.0f);
-        g.drawText ("RAZOR", t.withTrimmedBottom (r.getHeight() * 0.3f), juce::Justification::centredLeft, false);
-        g.setColour (Theme::scale.withAlpha (0.6f));
-        g.setFont (Theme::caps (8.0f, 0.2f));
-        g.drawText ("CLIPPER", t.withTrimmedTop (r.getHeight() * 0.25f), juce::Justification::centredLeft, false);
-        g.setColour (Theme::amber.withAlpha (0.7f));
-        g.setFont (Rack::seriesFont (11.0f));
-        g.drawText ("COMING SOON", r, juce::Justification::centred, false);
-    }
 
     // Footer
     auto foot = juce::Rectangle<float> (0.0f, (float) designHeight - footerHeight, (float) designWidth, (float) footerHeight).reduced (22.0f, 0.0f);

@@ -70,6 +70,7 @@ int main (int argc, char** argv)
         auto& p = proc->getUnit (u).getProcessor();
         if (proc->getUnit (u).getKey() == "gravity") { set (p, "threshold", -20.0f); set (p, "ratio", 4.0f); set (p, "makeup", 3.0f); }
         if (proc->getUnit (u).getKey() == "vertex")  { set (p, "input", 6.0f); set (p, "ceiling", -1.0f); set (p, "bassProtect", 35.0f); }
+        if (proc->getUnit (u).getKey() == "razor")   { set (p, "drive", 4.0f); set (p, "ceiling", -0.5f); }
     }
 
     std::unique_ptr<juce::AudioProcessorEditor> editor (proc->createEditor());
@@ -100,6 +101,10 @@ int main (int argc, char** argv)
     proc->layoutChanged.sendSynchronousChangeMessage();
     shoot ("rack-collapsed");
 
+    // A new rack starts Gravity, Razor, Vertex.
+    bool ok = proc->getOrder() == std::vector<int> { 0, 2, 1 };
+    std::cout << "start order " << (ok ? "OK" : "FAILED") << std::endl;
+
     // State round trip: order, bypass and the open unit survive.
     proc->moveUnit (1, -1);
     proc->setBypassed (0, true);
@@ -109,8 +114,29 @@ int main (int argc, char** argv)
     std::unique_ptr<RackProcessor> other (dynamic_cast<RackProcessor*> (createPluginFilter()));
     other->setStateInformation (state.getData(), (int) state.getSize());
     const auto o = other->getOrder();
-    bool ok = o.size() == 2 && o[0] == 1 && o[1] == 0 && other->isBypassed (0) && ! other->isBypassed (1) && other->expandedUnit == 1;
-    std::cout << "state round trip " << (ok ? "OK" : "FAILED") << std::endl;
+    const bool rt = o == std::vector<int> { 0, 1, 2 } && other->isBypassed (0) && ! other->isBypassed (1) && other->expandedUnit == 1;
+    std::cout << "state round trip " << (rt ? "OK" : "FAILED") << std::endl;
+    ok = ok && rt;
+
+    // A session saved before Razor existed (order "gravity,vertex") opens with its chain untouched
+    // and Razor added at the end.
+    {
+        auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+        bool legacyOk = xml != nullptr;
+        if (legacyOk)
+        {
+            xml->setAttribute ("order", "vertex,gravity");
+            for (auto* e : xml->getChildWithTagNameIterator ("Unit"))
+                if (e->getStringAttribute ("key") == "razor") { xml->removeChildElement (e, true); break; }
+            juce::MemoryBlock old;
+            juce::AudioProcessor::copyXmlToBinary (*xml, old);
+            std::unique_ptr<RackProcessor> legacy (dynamic_cast<RackProcessor*> (createPluginFilter()));
+            legacy->setStateInformation (old.getData(), (int) old.getSize());
+            legacyOk = legacy->getOrder() == std::vector<int> { 1, 0, 2 } && legacy->isBypassed (0);
+        }
+        std::cout << "session from before Razor " << (legacyOk ? "OK" : "FAILED") << std::endl;
+        ok = ok && legacyOk;
+    }
     proc->layoutChanged.sendSynchronousChangeMessage();
     shoot ("rack-reordered");
 

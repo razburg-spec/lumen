@@ -46,8 +46,11 @@ RackProcessor::RackProcessor()
 {
     units.push_back (makeGravityUnit());
     units.push_back (makeVertexUnit());
+    units.push_back (makeRazorUnit());   // added in 0.2: units are only ever appended (parameter order, sessions)
+    // A new rack starts in the usual mastering order: Gravity, Razor, Vertex.
+    const int startOrder[] = { 0, 2, 1 };
     for (size_t i = 0; i < units.size(); ++i)
-        order[i] = (int) i;
+        order[i] = startOrder[i];
     bypassDelay.resize (units.size());
     bypassPos.assign (units.size(), 0);
     addParameter (hostGrMeter = new rba::GainReductionMeter());

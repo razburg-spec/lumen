@@ -20,16 +20,16 @@ Vertex is a true-peak mastering limiter with two voices: Glass, clean and transp
 
 ## Bass Protect
 
-A full-band limiter turns everything down when the kick hits, so the whole mix ducks in time with the kick. Bass Protect splits off the low end and lets it take its own share of the limiting: the kick and the sub are held back on their own, and the mids and highs stay put.
+A full-band limiter turns everything down when the kick hits, so the whole mix ducks in time with the kick. Bass Protect watches the low end for hits: when a kick pushes into the ceiling, the low band takes up to 8 dB of that reduction on its own and recovers within about 60 ms, so the mids and highs stay put. Sustained bass (an 808, a bass line) is limited together with the rest of the mix, so the low end is never thinned out.
 
-- Protect: how much of the reduction the low end takes on itself (0% = off).
+- Protect: how much of a kick's reduction the low end takes on itself (0% = off).
 - Freq: where the low end is split off (60 to 250 Hz). In Linear Phase mode the split is linear-phase, so the low end stays in perfect time with the rest.
 
-The readout on the gain reduction meter shows how much the low band is being held back.
+The readout on the gain reduction meter shows how much the low band is being held back on each hit.
 
 ## Stereo
 
-- Width: stereo width in a mid/side matrix (100% = unchanged, 0% = mono, up to 200%). The limiter comes after it, so any extra peaks the widening creates are caught.
+- Width: 100% leaves the stereo image unchanged. Below 100% the image narrows, down to mono at 0%. Above 100%, only what is above about 250 Hz is widened (or above the Mono Bass frequency, if that is higher), so the low end never gets boomy or out of phase. The widening stops before the sides would outweigh the centre, so the master stays mono-compatible, and the overall level is kept constant, so wider never just means louder. The limiter comes after it and catches any extra peaks.
 - Mono Bass: folds the stereo low end to mono below this frequency. A steep filter on the side signal only, so the centre keeps all its weight. Keeps the sub solid on club systems, phones and vinyl.
 
 ## Quality

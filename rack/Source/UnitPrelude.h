@@ -1,6 +1,6 @@
 #pragma once
 // Everything the plug-ins' sources include from outside their own folder, included once at global
-// scope before a unit's sources are compiled inside its namespace (gravity::, vertex::). Include
+// scope before a unit's sources are compiled inside its namespace (gravity::, vertex::, razor::). Include
 // guards then keep these headers global, while each plug-in's own classes (Theme, ChromeKnob,
 // ParamID, ...) become unit-local, so identical names in different plug-ins never collide.
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -25,3 +25,4 @@
 #include <BinaryData.h>
 #include "GravityBinaryData.h"
 #include "VertexBinaryData.h"
+#include "RazorBinaryData.h"

@@ -266,14 +266,14 @@ void GravityView::paint (juce::Graphics& g)
         g.setFont (Theme::caps (9.0f, 0.22f));
         g.drawText ("STEREO BUS COMPRESSOR", s.removeFromTop (14.0f), juce::Justification::centredLeft, false);
         const int m = juce::roundToInt (processor.apvts.getRawParameterValue (ParamID::mode)->load());
-        g.setColour (Theme::amber.withAlpha (0.9f));
+        g.setColour (Theme::amberInk.withAlpha (0.9f));
         g.setFont (Theme::font (11.0f));
         g.drawFittedText (GravityModes::blurb (m), modeSection.reduced (14, 10).removeFromBottom (30), juce::Justification::centred, 2);
     }
 
     if (processor.meters().externalKeyMissing.load())
     {
-        g.setColour (Theme::amber);
+        g.setColour (Theme::amberInk);
         g.setFont (Theme::font (10.5f, true));
         g.drawText ("Route a sidechain in the host", extKey.getBounds().translated (0, extKey.getHeight() + 2).withSizeKeepingCentre (180, 14).toFloat(),
                     juce::Justification::centred, false);

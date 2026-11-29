@@ -22,21 +22,57 @@ namespace Theme
     inline const juce::Colour brandBlue   { 0xffffb347 };   // the pack's accent: amber lamp
     inline const juce::Colour brandCyan   { 0xffffd08a };   // light amber (headings)
 
-    // Rack hardware
-    inline const juce::Colour panel      { 0xff303236 };
-    inline const juce::Colour panelLight { 0xff3a3d42 };
-    inline const juce::Colour panelDark  { 0xff1d1e21 };
-    inline const juce::Colour legend     { 0xfff1efe9 };   // white screen-printed labels
-    inline const juce::Colour scale      { 0xffc9c6be };   // knob scale numbers
-    inline const juce::Colour amber      { 0xffffae36 };
-    inline const juce::Colour amberDim   { 0xff4a3416 };
-    inline const juce::Colour vuFace     { 0xfff6e8c0 };
-    inline const juce::Colour vuFaceEdge { 0xffd8b46a };
-    inline const juce::Colour vuInk      { 0xff2a2620 };
-    inline const juce::Colour vuRed      { 0xffc33b2c };
-    inline const juce::Colour ledGreen   { 0xff7be07b };
-    inline const juce::Colour ledYellow  { 0xfff4d34a };
-    inline const juce::Colour ledRed     { 0xffff4a38 };
+    // Rack hardware. These follow the selected skin (see applySkin); the defaults are "Studio Grey".
+    inline juce::Colour panel      { 0xff34363a };
+    inline juce::Colour legend     { 0xfff1efe9 };   // screen-printed labels
+    inline juce::Colour scale      { 0xffc9c6be };   // knob scale numbers
+    inline juce::Colour amber      { 0xffffae36 };
+    inline juce::Colour amberDim   { 0xff4a3416 };
+    inline juce::Colour amberInk   { 0xffffae36 };   // amber printed text (darker on a light panel)
+    inline juce::Colour vuFace     { 0xfff6e8c0 };
+    inline juce::Colour vuFaceEdge { 0xffd8b46a };
+    inline juce::Colour vuInk      { 0xff2a2620 };
+    inline const juce::Colour vuRed     { 0xffc33b2c };
+    inline const juce::Colour ledGreen  { 0xff7be07b };
+    inline const juce::Colour ledYellow { 0xfff4d34a };
+    inline const juce::Colour ledRed    { 0xffff4a38 };
+
+    // Skin: the finish of the faceplate and the style of the knobs.
+    enum class Finish { hammertone, brushed };
+    enum class KnobStyle { chromeOnBlackSkirt, solidAluminium, blackWithSilverCap };
+    inline int skin = 0;
+    inline Finish finish = Finish::hammertone;
+    inline KnobStyle knobStyle = KnobStyle::chromeOnBlackSkirt;
+    inline bool lightPanel = false;   // dark legends on a light faceplate
+
+    inline const juce::StringArray& skinNames()
+    {
+        static const juce::StringArray n { "Studio Grey", "Black Edition", "Silver Mastering" };
+        return n;
+    }
+
+    inline void applySkin (int index)
+    {
+        skin = juce::jlimit (0, 2, index);
+        switch (skin)
+        {
+            case 1:   // Black Edition: black anodised brushed aluminium, solid aluminium knobs, amber meters
+                panel = juce::Colour (0xff1b1c1e); legend = juce::Colour (0xfff3f3f1); scale = juce::Colour (0xffb9b9b6);
+                vuFace = juce::Colour (0xfffad48a); vuFaceEdge = juce::Colour (0xffd99a3a); vuInk = juce::Colour (0xff2b1d0e);
+                finish = Finish::brushed; knobStyle = KnobStyle::solidAluminium; lightPanel = false; amberInk = amber;
+                break;
+            case 2:   // Silver Mastering: satin silver faceplate, black knobs with silver caps, cream meters
+                panel = juce::Colour (0xffb8bbbf); legend = juce::Colour (0xff17181b); scale = juce::Colour (0xff34363a);
+                vuFace = juce::Colour (0xfff7edd2); vuFaceEdge = juce::Colour (0xffd9c08a); vuInk = juce::Colour (0xff23211d);
+                finish = Finish::brushed; knobStyle = KnobStyle::blackWithSilverCap; lightPanel = true; amberInk = juce::Colour (0xff9a4f00);
+                break;
+            default:  // Studio Grey: grey hammertone, chrome knobs on black skirts, cream meters
+                panel = juce::Colour (0xff34363a); legend = juce::Colour (0xfff1efe9); scale = juce::Colour (0xffc9c6be);
+                vuFace = juce::Colour (0xfff6e8c0); vuFaceEdge = juce::Colour (0xffd8b46a); vuInk = juce::Colour (0xff2a2620);
+                finish = Finish::hammertone; knobStyle = KnobStyle::chromeOnBlackSkirt; lightPanel = false; amberInk = amber;
+                break;
+        }
+    }
 
     inline juce::Font font (float height, bool bold = false)
     {

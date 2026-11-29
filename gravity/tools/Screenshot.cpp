@@ -1,9 +1,10 @@
 // Renders the Gravity interface to image files, for previews, the website and layout checks.
-// Usage: GravityScreenshot <out-dir> [mode 0-4] [activate]
+// Usage: GravityScreenshot <out-dir> [mode 0-4] [skin 0-2] [activate]
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include <rba/ActivationPanel.h>
 #include <random>
+#include "../Source/gui/Theme.h"
 
 static bool keepActivation = false;
 
@@ -38,7 +39,9 @@ int main (int argc, char** argv)
     const juce::File outDir (argc > 1 ? juce::String (argv[1]) : juce::File::getCurrentWorkingDirectory().getFullPathName());
     const int mode = argc > 2 ? juce::String (argv[2]).getIntValue() : 0;
     outDir.createDirectory();
-    keepActivation = argc > 3 && juce::String (argv[3]) == "activate";
+    const int skin = argc > 3 ? juce::String (argv[3]).getIntValue() : 0;
+    keepActivation = argc > 4 && juce::String (argv[4]) == "activate";
+    Theme::applySkin (skin);
 
     std::unique_ptr<GravityProcessor> proc (dynamic_cast<GravityProcessor*> (createPluginFilter()));
     set (*proc, ParamID::mode, (float) mode);
@@ -89,7 +92,7 @@ int main (int argc, char** argv)
     {
         auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);
         const auto suffix = juce::String (keepActivation ? "-activate" : "") + (scale > 1.5f ? "-2x" : "");
-        auto file = outDir.getChildFile ("gravity-" + juce::String (mode) + suffix + ".png");
+        auto file = outDir.getChildFile ("gravity-" + juce::String (mode) + "-skin" + juce::String (skin) + suffix + ".png");
         file.deleteFile();
         juce::FileOutputStream out (file);
         juce::PNGImageFormat().writeImageToStream (image, out);

@@ -100,7 +100,9 @@ private:
 // Panel drawing helpers.
 namespace Rack
 {
+    void paintFaceplate (juce::Graphics&, juce::Rectangle<float> area);
     void paintBrushed (juce::Graphics&, juce::Rectangle<float> area, juce::Colour base, int seed);
+    void paintKnobBody (juce::Graphics&, juce::Rectangle<float> area, float angle, float scaleFactor, float alpha);
     void paintScrew (juce::Graphics&, juce::Point<float> centre, float radius, float angle);
     void paintSection (juce::Graphics&, juce::Rectangle<float> area, const juce::String& title);
     void paintEar (juce::Graphics&, juce::Rectangle<float> ear, bool leftSide);

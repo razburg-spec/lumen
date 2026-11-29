@@ -326,7 +326,7 @@ void GravityView::resized()
     top.removeFromRight (12);
     meterSection = top;
 
-    mode.setBounds (modeSection.withTrimmedTop (68).withTrimmedBottom (30).withSizeKeepingCentre (296, 156));
+    mode.setBounds (modeSection.withTrimmedTop (62).withTrimmedBottom (34).withSizeKeepingCentre (296, 156));
     {
         auto m = meterSection.reduced (14, 14);
         inMeter.setBounds (m.removeFromLeft (60));

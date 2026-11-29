@@ -69,7 +69,7 @@ target_sources(Gravity PRIVATE
 target_include_directories(Gravity PRIVATE ../shared)
 
 # The built-in user guide (also published on the website).
-juce_add_binary_data(GravityData SOURCES Resources/Manual.md)
+juce_add_binary_data(GravityData SOURCES Resources/Manual.md Resources/fonts/GreatVibes-Regular.ttf)
 
 target_compile_definitions(Gravity PUBLIC
     RBA_PRODUCT_SLUG=\"gravity\"

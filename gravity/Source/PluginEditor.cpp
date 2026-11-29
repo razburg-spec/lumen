@@ -230,14 +230,11 @@ void GravityView::paint (juce::Graphics& g)
     const auto rack = rackArea.toFloat();
     g.setColour (juce::Colours::black.withAlpha (0.55f));
     g.fillRoundedRectangle (rack.translated (0.0f, 4.0f).expanded (2.0f), 6.0f);
-    Rack::paintEar (g, rack.withWidth ((float) earWidth), true);
-    Rack::paintEar (g, rack.withLeft (rack.getRight() - (float) earWidth), false);
+    // The rack unit itself is a 3D render (ears, faceplate, recessed sections, bezels); labels go on top.
+    g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+    g.setOpacity (1.0f);
+    g.drawImage (Rack::panelImage(), rack, juce::RectanglePlacement::stretchToFit);
     const auto plate = rack.reduced ((float) earWidth, 0.0f);
-    Rack::paintBrushed (g, plate, Theme::panel, 3);
-    g.setColour (juce::Colours::white.withAlpha (0.10f));
-    g.drawHorizontalLine ((int) plate.getY() + 1, plate.getX(), plate.getRight());
-    g.setColour (juce::Colours::black.withAlpha (0.5f));
-    g.drawHorizontalLine ((int) plate.getBottom() - 1, plate.getX(), plate.getRight());
 
     // Maker's badge, top centre of the plate.
     {
@@ -248,13 +245,11 @@ void GravityView::paint (juce::Graphics& g)
         g.drawText ("RAZ BURG AUDIOCRAFTS", badge.withTrimmedLeft (22.0f), juce::Justification::centredLeft, false);
     }
 
-    Rack::paintSection (g, modeSection.toFloat(), {});
-    Rack::paintSection (g, meterSection.toFloat(), {});
-    Rack::paintSection (g, glueSection.toFloat(), "Glue Meter");
-    Rack::paintSection (g, compSection.toFloat(), "Compressor");
-    Rack::paintSection (g, detSection.toFloat(), "Detector");
-    Rack::paintSection (g, colourSection.toFloat(), "Color");
-    Rack::paintSection (g, outSection.toFloat(), "Output");
+    Rack::paintSectionTitle (g, glueSection.toFloat(), "Glue Meter");
+    Rack::paintSectionTitle (g, compSection.toFloat(), "Compressor");
+    Rack::paintSectionTitle (g, detSection.toFloat(), "Detector");
+    Rack::paintSectionTitle (g, colourSection.toFloat(), "Color");
+    Rack::paintSectionTitle (g, outSection.toFloat(), "Output");
 
     // Model name, screen-printed on the left like a unit's front panel.
     {
@@ -378,6 +373,41 @@ void GravityView::resized()
     }
     autoGain.setBounds (makeup.getBounds().getCentreX() - 34, buttonY - 8, 68, 54);
     repaint();
+}
+
+juce::String GravityView::layoutJson() const
+{
+    auto* root = new juce::DynamicObject();
+    auto rect = [] (juce::Rectangle<float> r)
+    {
+        juce::Array<juce::var> a { r.getX(), r.getY(), r.getWidth(), r.getHeight() };
+        return juce::var (a);
+    };
+    root->setProperty ("size", rect (getLocalBounds().toFloat()));
+    root->setProperty ("rack", rect (rackArea.toFloat()));
+    root->setProperty ("earWidth", earWidth);
+    auto* sections = new juce::DynamicObject();
+    sections->setProperty ("mode", rect (modeSection.toFloat()));
+    sections->setProperty ("meter", rect (meterSection.toFloat()));
+    sections->setProperty ("glue", rect (glueSection.toFloat()));
+    sections->setProperty ("comp", rect (compSection.toFloat()));
+    sections->setProperty ("det", rect (detSection.toFloat()));
+    sections->setProperty ("colour", rect (colourSection.toFloat()));
+    sections->setProperty ("out", rect (outSection.toFloat()));
+    root->setProperty ("sections", juce::var (sections));
+    auto* knobs = new juce::DynamicObject();
+    for (auto [name, k] : std::initializer_list<std::pair<const char*, const ChromeKnob*>> {
+             { "mode", &mode }, { "threshold", &threshold }, { "ratio", &ratio }, { "attack", &attack }, { "release", &release },
+             { "detector", &detector }, { "scHpf", &scHpf }, { "color", &color }, { "oversample", &oversample }, { "mix", &mix }, { "makeup", &makeup } })
+        knobs->setProperty (name, rect (k->getDialBounds() + k->getPosition().toFloat()));
+    root->setProperty ("knobs", juce::var (knobs));
+    auto* parts = new juce::DynamicObject();
+    for (auto [name, c] : std::initializer_list<std::pair<const char*, const juce::Component*>> {
+             { "grMeter", &grMeter }, { "glueMeter", &glueMeter }, { "inMeter", &inMeter }, { "outMeter", &outMeter },
+             { "topology", &topology }, { "extKey", &extKey }, { "autoRelease", &autoRelease }, { "syncRelease", &syncRelease }, { "autoGain", &autoGain } })
+        parts->setProperty (name, rect (c->getBounds().toFloat()));
+    root->setProperty ("parts", juce::var (parts));
+    return juce::JSON::toString (juce::var (root));
 }
 
 //==============================================================================

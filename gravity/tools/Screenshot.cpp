@@ -88,6 +88,17 @@ int main (int argc, char** argv)
     pump (*editor);
 
     hideOverlays (*editor);
+    if (auto* layoutOut = std::getenv ("GRAVITY_LAYOUT_JSON"))
+    {
+        std::function<GravityView* (juce::Component&)> find = [&] (juce::Component& c) -> GravityView*
+        {
+            if (auto* v = dynamic_cast<GravityView*> (&c)) return v;
+            for (auto* ch : c.getChildren()) if (auto* v = find (*ch)) return v;
+            return nullptr;
+        };
+        if (auto* view = find (*editor))
+            juce::File (layoutOut).replaceWithText (view->layoutJson());
+    }
     for (float scale : { 1.0f, 2.0f })
     {
         auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);

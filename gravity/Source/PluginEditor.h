@@ -21,6 +21,8 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void poll();
+    // Layout of the rack unit as JSON (used to build the 3D panel renders).
+    juce::String layoutJson() const;
 
 private:
     void changeListenerCallback (juce::ChangeBroadcaster*) override;

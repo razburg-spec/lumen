@@ -19,6 +19,7 @@ public:
     // Labels printed around the scale (evenly spread). Empty = automatic from the parameter.
     void setScaleLabels (const juce::StringArray& labels) { scaleLabels = labels; repaint(); }
     void setDimmed (bool d, const juce::String& caption = {});
+    juce::Rectangle<float> getDialBounds() const { return dialArea(); }
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -106,4 +107,6 @@ namespace Rack
     void paintScrew (juce::Graphics&, juce::Point<float> centre, float radius, float angle);
     void paintSection (juce::Graphics&, juce::Rectangle<float> area, const juce::String& title);
     void paintEar (juce::Graphics&, juce::Rectangle<float> ear, bool leftSide);
+    void paintSectionTitle (juce::Graphics&, juce::Rectangle<float> area, const juce::String& title);
+    const juce::Image& panelImage();   // the rendered rack unit (tools/render3d/panel.py)
 }

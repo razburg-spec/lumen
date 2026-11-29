@@ -411,7 +411,7 @@ void BatSwitch::paintButton (juce::Graphics& g, bool highlighted, bool)
 
     g.setFont (Theme::label (10.5f));
     g.setColour (isUp ? Theme::amberInk : Theme::scale);
-    g.drawText (up, upArea, juce::Justification::centred, false);
+    g.drawText (up, upArea.withY (c.y - 32.0f), juce::Justification::centred, false);
     g.setColour (! isUp ? Theme::amberInk : Theme::scale);
     g.drawText (down, downArea, juce::Justification::centred, false);
 

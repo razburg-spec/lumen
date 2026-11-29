@@ -239,8 +239,8 @@ void GravityView::paint (juce::Graphics& g)
     // Series name, screen-printed top centre of the plate in the pack's own typeface.
     {
         const auto badge = juce::Rectangle<float> (360.0f, 20.0f).withCentre ({ plate.getCentreX(), plate.getY() + 15.0f });
-        g.setColour (Theme::legend);
-        g.setFont (Rack::seriesFont (11.5f).withExtraKerningFactor (0.18f));
+        g.setColour (juce::Colour (0xff1b1c1e));   // printed in black on the brushed aluminium
+        g.setFont (Rack::seriesFont (12.0f).withExtraKerningFactor (0.18f));
         g.drawText ("PRO PARTNER PACK", badge, juce::Justification::centred, false);
     }
 

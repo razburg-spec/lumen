@@ -197,3 +197,50 @@ def ortho_camera(cx, cy, width, height, res_scale_px):
     s.render.resolution_y = int(round(height / PX * res_scale_px))
     s.render.resolution_percentage = 100
     return o
+
+
+def brushed_metal(name, color, roughness=0.32, vertical=False, streak=0.8, variation=0.12):
+    """Brushed aluminium: anisotropic metal with fine streaks along the brushing direction."""
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    p = nt.nodes["Principled BSDF"]
+    p.inputs["Metallic"].default_value = 1.0
+    p.inputs["Anisotropic"].default_value = 0.75
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    # Stretch the noise hugely along the brushing direction so it becomes streaks.
+    mp.inputs["Scale"].default_value = (0.6, 45.0, 1.0) if not vertical else (45.0, 0.6, 1.0)
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 3.0
+    noise.inputs["Detail"].default_value = 12.0
+    noise.inputs["Roughness"].default_value = 0.7
+    nt.links.new(mp.outputs["Vector"], noise.inputs["Vector"])
+    # Colour: slight light/dark variation along the streaks.
+    ramp = nt.nodes.new("ShaderNodeValToRGB")
+    lo = tuple(max(0.0, c * (1.0 - variation * 2)) for c in color)
+    hi = tuple(min(1.0, c * (1.0 + variation * 2)) for c in color)
+    ramp.color_ramp.elements[0].color = (*lo, 1)
+    ramp.color_ramp.elements[1].color = (*hi, 1)
+    ramp.color_ramp.elements[0].position = 0.35
+    ramp.color_ramp.elements[1].position = 0.65
+    nt.links.new(noise.outputs["Fac"], ramp.inputs["Fac"])
+    nt.links.new(ramp.outputs["Color"], p.inputs["Base Color"])
+    # Roughness also varies a little with the streaks.
+    rr = nt.nodes.new("ShaderNodeMapRange")
+    rr.inputs["To Min"].default_value = roughness * 0.8
+    rr.inputs["To Max"].default_value = roughness * 1.25
+    nt.links.new(noise.outputs["Fac"], rr.inputs["Value"])
+    nt.links.new(rr.outputs["Result"], p.inputs["Roughness"])
+    bump = nt.nodes.new("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = streak
+    bump.inputs["Distance"].default_value = 0.0008
+    nt.links.new(noise.outputs["Fac"], bump.inputs["Height"])
+    nt.links.new(bump.outputs["Normal"], p.inputs["Normal"])
+    # Brushing direction for the anisotropic highlight.
+    tg = nt.nodes.new("ShaderNodeTangent")
+    tg.direction_type = 'UV_MAP' if False else 'RADIAL'
+    tg.axis = 'Y' if not vertical else 'X'
+    nt.links.new(tg.outputs["Tangent"], p.inputs["Tangent"])
+    return mat

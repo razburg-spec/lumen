@@ -15,8 +15,8 @@ s.cycles.samples = samples
 rx, ry, rw, rh = layout["rack"]
 ear = layout["earWidth"]
 
-frame_mat = material("frame", srgb(0x6c6e72), 0.0, 0.5, bump=0.35, bump_scale=900.0)
-ear_mat = material("ear", srgb(0x4a4c50), 0.0, 0.5, bump=0.3, bump_scale=900.0)
+frame_mat = brushed_metal("frame", srgb(0x8e9196), 0.34)
+ear_mat = brushed_metal("ear", srgb(0x5d6065), 0.38, vertical=True)
 lip_mat = material("lip", srgb(0x9a9ca0), 0.9, 0.28)
 floor_mat = material("floor", srgb(0x0e0f10), 0.0, 0.55, bump=0.25, bump_scale=1400.0)
 bezel_mat = material("bezel", srgb(0x0b0b0c), 0.0, 0.32)

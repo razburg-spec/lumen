@@ -79,3 +79,19 @@ juce::SharedResourcePointer<rba::Activation> licence;            // in the proce
 rba::ActivationBadge badge { *p.licence, style };                // header badge, onClick opens:
 std::make_unique<rba::ActivationPanel> (*p.licence, style);      // full-window overlay
 ```
+
+## Host gain-reduction meter (`GainReductionMeter.h`)
+
+Every dynamics plugin (compressor, limiter, clipper) drives the DAW's own GR meter, e.g. the
+gain-reduction bar in the Pro Tools mixer. It is a non-automatable parameter in JUCE's
+`compressorLimiterGainReductionMeter` category, kept out of the APVTS so saved sessions and
+automation are untouched.
+
+```cpp
+rba::GainReductionMeter* grMeter = nullptr;                       // processor member
+addParameter (grMeter = new rba::GainReductionMeter());           // constructor, after the APVTS
+grMeter->setGainReductionDb (maxGrOfThisBlockDb);                  // end of processBlock
+```
+
+Anything that loops over `getParameters()` (undo history, Reset) must skip it with
+`rba::isMeterParameter (*p)`; code that only handles `RangedAudioParameter` skips it already.

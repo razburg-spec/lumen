@@ -20,6 +20,9 @@ ChromaProcessor::ChromaProcessor()
     keySource  = raw (ParamID::keySource);
     keyFreq    = raw (ParamID::keyFreq);
     keyListen  = raw (ParamID::keyListen);
+
+    // Added last and kept out of the saved state, so sessions and automation from older versions are unchanged.
+    addParameter (grMeter = new rba::GainReductionMeter());
 }
 
 bool ChromaProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -103,6 +106,8 @@ void ChromaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
     if (unlicensed)
         applyEvaluationGaps (main, numSamples);
+
+    grMeter->setGainReductionDb (engine.meters.blockGainReductionDb.load (std::memory_order_relaxed));
 }
 
 void ChromaProcessor::applyEvaluationGaps (juce::AudioBuffer<float>& main, int numSamples)

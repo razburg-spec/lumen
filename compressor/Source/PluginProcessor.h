@@ -5,6 +5,7 @@
 #include "dsp/ChromaEngine.h"
 #include <rba/Activation.h>
 #include "ParamHistory.h"
+#include <rba/GainReductionMeter.h>
 
 class ChromaProcessor : public juce::AudioProcessor
 {
@@ -51,6 +52,7 @@ private:
     void applyEvaluationGaps (juce::AudioBuffer<float>& main, int numSamples);
 
     ChromaEngine engine;
+    rba::GainReductionMeter* grMeter = nullptr;   // drives the host's own GR meter (Pro Tools mixer); owned by the processor
     juce::AudioBuffer<float> dryBuffer;
 
     std::atomic<float>* raw (const char* id) { return apvts.getRawParameterValue (id); }

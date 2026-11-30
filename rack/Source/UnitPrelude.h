@@ -20,6 +20,8 @@
 #include <rba/GainReductionMeter.h>
 #include <rba/StateIO.h>
 #include <rba/Activation.h>
+#include <rba/Licence.h>
+#include <rba/Guard.h>
 #include <rba/ActivationPanel.h>
 #include <rba/UpdateBanner.h>
 #include <rba/EditorSize.h>

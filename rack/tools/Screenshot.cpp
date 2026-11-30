@@ -97,6 +97,32 @@ int main (int argc, char** argv)
         proc->layoutChanged.sendSynchronousChangeMessage();
         shoot ("rack-open-" + proc->getUnit (u).getKey());
     }
+    if (std::getenv ("RACK_BUTTON_TEST") != nullptr)
+    {
+        proc->expandedUnit = 2;
+        proc->layoutChanged.sendSynchronousChangeMessage();
+        for (int i = 0; i < 5; ++i) { feed (*proc, 5, n); pumpTimers (*editor); }
+        auto& rp = proc->getUnit (2).getProcessor();
+        auto val = [&] (const char* id) { for (auto* p : rp.getParameters()) if (auto* w = dynamic_cast<juce::AudioProcessorParameterWithID*> (p); w && w->getParameterID() == id) return p->getValue(); return -1.0f; };
+        std::vector<juce::Button*> ons;
+        std::function<void (juce::Component&)> collect = [&] (juce::Component& c)
+        {
+            if (auto* b = dynamic_cast<juce::Button*> (&c)) if (b->getButtonText() == "On" && b->isVisible() && b->getParentComponent()->isVisible()) ons.push_back (b);
+            for (auto* ch : c.getChildren()) collect (*ch);
+        };
+        collect (*editor);
+        std::printf ("found %d On buttons\n", (int) ons.size());
+        for (int k = 0; k < 2; ++k)
+            for (size_t i = 0; i < ons.size(); ++i)
+            {
+                ons[i]->setToggleState (! ons[i]->getToggleState(), juce::sendNotificationSync);
+                for (int j = 0; j < 3; ++j) { feed (*proc, 2, n); pumpTimers (*editor); }
+                std::printf ("click %d: split=%.0f bands=%.0f buttons:", (int) i, val ("split"), val ("bands"));
+                for (auto* b : ons) std::printf (" %d", (int) b->getToggleState());
+                std::printf ("\n");
+            }
+        return 0;
+    }
     proc->expandedUnit = -1;
     proc->layoutChanged.sendSynchronousChangeMessage();
     shoot ("rack-collapsed");

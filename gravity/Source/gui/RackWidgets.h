@@ -19,6 +19,7 @@ public:
     // Labels printed around the scale (evenly spread). Empty = automatic from the parameter.
     void setScaleLabels (const juce::StringArray& labels) { scaleLabels = labels; repaint(); }
     void setDimmed (bool d, const juce::String& caption = {});
+    bool isDimmed() const noexcept { return dimmed; }
     // Compact: no printed numbers around the scale (the collapsed rack strip).
     void setCompact (bool c) { compact = c; repaint(); }
     juce::Rectangle<float> getDialBounds() const { return dialArea(); }

@@ -133,9 +133,9 @@ void RazorView::updateSections()
     const bool tb = processor.apvts.getRawParameterValue (ParamID::split)->load() > 0.5f;
     const bool bd = processor.apvts.getRawParameterValue (ParamID::bands)->load() > 0.5f;
     for (auto* k : { &transient, &body, &speed })
-        k->setDimmed (! tb);
+        k->setDimmed (! tb, "(Off)");
     for (auto* k : { &crossover, &lowBand, &highBand })
-        k->setDimmed (! bd);
+        k->setDimmed (! bd, "(Off)");
     repaint();
 }
 

@@ -32,6 +32,12 @@ void RazorCompact::poll()
     inMeter.setLevel (m.inputPeak.exchange (0.0f));
     outMeter.setLevel (m.outputPeak.exchange (0.0f));
     clipMeter.setValue (m.clipDb.load());
+    const bool tb = processor.apvts.getRawParameterValue (ParamID::split)->load() > 0.5f;
+    if (tb == transient.isDimmed())   // Transient / Body off: its knobs are out of action
+    {
+        transient.setDimmed (! tb);
+        body.setDimmed (! tb);
+    }
     repaint (nameSection);
 }
 

@@ -154,7 +154,7 @@ void VertexView::updatePhaseLamp()
 void VertexView::updateModeControls()
 {
     const bool ember = processor.apvts.getRawParameterValue (ParamID::mode)->load() > 0.5f;
-    warmth.setDimmed (! ember, "(Ember)");
+    warmth.setDimmed (! ember, "(Ember only)");
     repaint();
 }
 

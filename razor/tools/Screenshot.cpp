@@ -94,6 +94,41 @@ int main (int argc, char** argv)
     // Finish on a beat so the needle shows some reduction.
     pump (*editor);
 
+    if (std::getenv ("RAZOR_BUTTON_TEST") != nullptr)
+    {
+        std::vector<juce::Button*> ons;
+        std::function<void (juce::Component&)> collect = [&] (juce::Component& c)
+        {
+            if (auto* b = dynamic_cast<juce::Button*> (&c)) if (b->getButtonText() == "On") ons.push_back (b);
+            for (auto* ch : c.getChildren()) collect (*ch);
+        };
+        collect (*editor);
+        auto show = [&] (const char* what)
+        {
+            std::printf ("%-28s split=%.0f bands=%.0f  buttons:", what,
+                         proc->apvts.getRawParameterValue (ParamID::split)->load(), proc->apvts.getRawParameterValue (ParamID::bands)->load());
+            for (auto* b : ons) std::printf (" %d", (int) b->getToggleState());
+            std::printf ("\n");
+        };
+        show ("start");
+        editor->setVisible (true);
+        hideOverlays (*editor);
+        for (auto* b : ons)
+            for (auto off : { juce::Point<int> (0, -16), juce::Point<int> (0, 0), juce::Point<int> (0, 8) })
+            {
+                const auto pt = editor->getLocalPoint (b, b->getLocalBounds().getCentre() + off);
+                auto* hit = editor->getComponentAt (pt);
+                std::printf ("hit at button centre%+d: %s (%s)\n", off.y, hit ? typeid (*hit).name() : "null", hit == b ? "the button" : "OTHER");
+            }
+        for (int k = 0; k < 2; ++k)
+            for (size_t i = 0; i < ons.size(); ++i)
+            {
+                auto* b = ons[i];
+                b->setToggleState (! b->getToggleState(), juce::sendNotificationSync);
+                show (i == 0 ? "click button 0" : "click button 1");
+            }
+        return 0;
+    }
     hideOverlays (*editor);
     if (auto* layoutOut = std::getenv ("RAZOR_LAYOUT_JSON"))
     {

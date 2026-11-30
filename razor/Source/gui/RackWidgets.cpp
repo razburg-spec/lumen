@@ -128,6 +128,12 @@ void ChromeKnob::paint (juce::Graphics& g)
     }
 
     Rack::paintKnobBody (g, area, angle, size == Size::small ? 0.7f : (size == Size::large ? 1.3f : 1.0f), alpha);
+    if (dimmed)
+    {
+        // Clearly out of action: the knob sinks into the panel (its section is off or the mode ignores it).
+        g.setColour (Theme::bg.withAlpha (0.62f));
+        g.fillEllipse (area.expanded (R * 0.06f));
+    }
 
 
 
@@ -402,7 +408,13 @@ void LampButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
         }
     }
 
-    g.setColour (Theme::legend.withAlpha (alpha));
+    // On: an amber ring around the key and an amber legend, so the state reads at a glance.
+    if (on)
+    {
+        g.setColour (Theme::amber.withAlpha (0.85f * alpha));
+        g.drawRoundedRectangle (juce::Rectangle<float> (31.0f, 31.0f).withCentre (key.getCentre()), 5.0f, 1.5f);
+    }
+    g.setColour ((on ? Theme::amberInk : Theme::legend).withAlpha (alpha));
     g.setFont (Theme::label (11.5f));
     g.drawText (getButtonText(), labelArea, juce::Justification::centred, false);
 }

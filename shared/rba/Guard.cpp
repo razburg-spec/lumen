@@ -99,10 +99,13 @@ bool Guard::signatureLooksOurs()
         {
             const auto status = SecStaticCodeCheckValidity (code, kSecCSCheckAllArchitectures, requirement);
             // Only clear evidence counts: unsigned, modified, or signed by someone else.
+            // (Altered/added resources surface as errSecCSResourcesInvalid or
+            // errSecCSResourceDirectoryFailed; the per-resource errSecCSResourceAdded/Altered
+            // codes are not in the public SDK.)
             ok = ! (status == errSecCSUnsigned || status == errSecCSSignatureFailed
                     || status == errSecCSReqFailed || status == errSecCSBadResource
                     || status == errSecCSResourcesNotSealed || status == errSecCSResourcesNotFound
-                    || status == errSecCSResourceAdded || status == errSecCSResourceAltered);
+                    || status == errSecCSResourcesInvalid || status == errSecCSResourceDirectoryFailed);
         }
         if (requirement != nullptr) CFRelease (requirement);
         if (code != nullptr) CFRelease (code);

@@ -22,6 +22,7 @@
 #include <rba/Activation.h>
 #include <rba/ActivationPanel.h>
 #include <rba/UpdateBanner.h>
+#include <rba/EditorSize.h>
 #include <BinaryData.h>
 #include "GravityBinaryData.h"
 #include "VertexBinaryData.h"

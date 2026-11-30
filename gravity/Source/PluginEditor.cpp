@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <rba/EditorSize.h>
 
 namespace
 {
@@ -427,13 +428,18 @@ GravityEditor::GravityEditor (GravityProcessor& p)
                      GravityView::designWidth * 2, GravityView::designHeight * 2);
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio (aspect);
-    setSize (GravityView::designWidth * 9 / 10, GravityView::designHeight * 9 / 10);
+    // Opens large (or at the size the user last chose), so knobs and text are easy to read.
+    openScale = rba::EditorSize::initialScale ("Gravity", GravityView::designWidth, GravityView::designHeight, 0.6f, 2.0f);
+    setSize (juce::roundToInt (GravityView::designWidth * openScale), juce::roundToInt (GravityView::designHeight * openScale));
 
     startTimerHz (30);
 }
 
 GravityEditor::~GravityEditor()
 {
+    const float s = (float) getWidth() / (float) GravityView::designWidth;
+    if (std::abs (s - openScale) > 0.01f)
+        rba::EditorSize::rememberScale ("Gravity", s);
     view.setLookAndFeel (nullptr);
 }
 

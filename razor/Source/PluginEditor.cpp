@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <rba/EditorSize.h>
 
 namespace
 {
@@ -412,13 +413,18 @@ RazorEditor::RazorEditor (RazorProcessor& p)
                      RazorView::designWidth * 2, RazorView::designHeight * 2);
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio (aspect);
-    setSize (RazorView::designWidth * 9 / 10, RazorView::designHeight * 9 / 10);
+    // Opens large (or at the size the user last chose), so knobs and text are easy to read.
+    openScale = rba::EditorSize::initialScale ("Razor", RazorView::designWidth, RazorView::designHeight, 0.6f, 2.0f);
+    setSize (juce::roundToInt (RazorView::designWidth * openScale), juce::roundToInt (RazorView::designHeight * openScale));
 
     startTimerHz (30);
 }
 
 RazorEditor::~RazorEditor()
 {
+    const float s = (float) getWidth() / (float) RazorView::designWidth;
+    if (std::abs (s - openScale) > 0.01f)
+        rba::EditorSize::rememberScale ("Razor", s);
     view.setLookAndFeel (nullptr);
 }
 

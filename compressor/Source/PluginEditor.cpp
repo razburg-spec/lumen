@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <rba/EditorSize.h>
 
 namespace
 {
@@ -362,13 +363,18 @@ ChromaEditor::ChromaEditor (ChromaProcessor& p)
                      ChromaView::designWidth * 2, ChromaView::designHeight * 2);
     if (auto* constrainer = getConstrainer())
         constrainer->setFixedAspectRatio (aspect);
-    setSize (ChromaView::designWidth, ChromaView::designHeight);
+    // Opens large (or at the size the user last chose), so knobs and text are easy to read.
+    openScale = rba::EditorSize::initialScale ("Chroma", ChromaView::designWidth, ChromaView::designHeight, 0.7f, 2.0f);
+    setSize (juce::roundToInt (ChromaView::designWidth * openScale), juce::roundToInt (ChromaView::designHeight * openScale));
 
     startTimerHz (30);
 }
 
 ChromaEditor::~ChromaEditor()
 {
+    const float s = (float) getWidth() / (float) ChromaView::designWidth;
+    if (std::abs (s - openScale) > 0.01f)
+        rba::EditorSize::rememberScale ("Chroma", s);
     view.setLookAndFeel (nullptr);
 }
 

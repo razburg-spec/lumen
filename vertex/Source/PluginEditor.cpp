@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <rba/EditorSize.h>
 
 namespace
 {
@@ -478,13 +479,18 @@ VertexEditor::VertexEditor (VertexProcessor& p)
                      VertexView::designWidth * 2, VertexView::designHeight * 2);
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio (aspect);
-    setSize (VertexView::designWidth * 9 / 10, VertexView::designHeight * 9 / 10);
+    // Opens large (or at the size the user last chose), so knobs and text are easy to read.
+    openScale = rba::EditorSize::initialScale ("Vertex", VertexView::designWidth, VertexView::designHeight, 0.6f, 2.0f);
+    setSize (juce::roundToInt (VertexView::designWidth * openScale), juce::roundToInt (VertexView::designHeight * openScale));
 
     startTimerHz (30);
 }
 
 VertexEditor::~VertexEditor()
 {
+    const float s = (float) getWidth() / (float) VertexView::designWidth;
+    if (std::abs (s - openScale) > 0.01f)
+        rba::EditorSize::rememberScale ("Vertex", s);
     view.setLookAndFeel (nullptr);
 }
 

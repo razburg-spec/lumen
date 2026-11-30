@@ -326,11 +326,15 @@ RackEditor::RackEditor (RackProcessor& p)
     view.onHeightChanged = [this] { applyHeight(); };
     processor.layoutChanged.addChangeListener (this);
     setResizable (true, true);
+    // Opens large (or at the size the user last chose), so knobs and text are easy to read.
+    scale = openScale = rba::EditorSize::initialScale ("ProPartnerRack", RackView::designWidth, view.getDesignHeight(), 0.5f, 2.0f);
     applyHeight();
 }
 
 RackEditor::~RackEditor()
 {
+    if (std::abs (scale - openScale) > 0.01f)
+        rba::EditorSize::rememberScale ("ProPartnerRack", scale);
     processor.layoutChanged.removeChangeListener (this);
 }
 

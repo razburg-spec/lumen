@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <rba/EditorSize.h>
 
 namespace
 {
@@ -237,13 +238,18 @@ LumenEditor::LumenEditor (LumenProcessor& p)
                      LumenView::designWidth * 2, LumenView::designHeight * 2);
     if (auto* constrainer = getConstrainer())
         constrainer->setFixedAspectRatio (aspect);
-    setSize (LumenView::designWidth, LumenView::designHeight);
+    // Opens large (or at the size the user last chose), so knobs and text are easy to read.
+    openScale = rba::EditorSize::initialScale ("Lumen", LumenView::designWidth, LumenView::designHeight, 0.7f, 2.0f);
+    setSize (juce::roundToInt (LumenView::designWidth * openScale), juce::roundToInt (LumenView::designHeight * openScale));
 
     startTimerHz (30);
 }
 
 LumenEditor::~LumenEditor()
 {
+    const float s = (float) getWidth() / (float) LumenView::designWidth;
+    if (std::abs (s - openScale) > 0.01f)
+        rba::EditorSize::rememberScale ("Lumen", s);
     view.setLookAndFeel (nullptr);
 }
 

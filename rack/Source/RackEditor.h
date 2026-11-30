@@ -83,7 +83,7 @@ private:
     RackProcessor& processor;
     juce::TooltipWindow tooltips { this, 600 };
     RackView view;
-    float scale = 0.8f;
+    float scale = 0.8f, openScale = 0.8f;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RackEditor)
 };

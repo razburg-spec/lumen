@@ -1,3 +1,4 @@
+#include <rba/ParamValue.h>
 #include "PluginEditor.h"
 #include <rba/EditorSize.h>
 
@@ -130,8 +131,8 @@ RazorView::~RazorView()
 
 void RazorView::updateSections()
 {
-    const bool tb = processor.apvts.getRawParameterValue (ParamID::split)->load() > 0.5f;
-    const bool bd = processor.apvts.getRawParameterValue (ParamID::bands)->load() > 0.5f;
+    const bool tb = rba::currentValue (processor.apvts, ParamID::split) > 0.5f;
+    const bool bd = rba::currentValue (processor.apvts, ParamID::bands) > 0.5f;
     for (auto* k : { &transient, &body, &speed })
         k->setDimmed (! tb, "(Off)");
     for (auto* k : { &crossover, &lowBand, &highBand })
@@ -244,7 +245,7 @@ void RazorView::paint (juce::Graphics& g)
         g.drawText ("OVERSAMPLED CLIPPER", s.removeFromTop (14.0f), juce::Justification::centredLeft, false);
         g.setColour (Theme::amberInk.withAlpha (0.9f));
         g.setFont (Theme::font (11.0f));
-        g.drawFittedText (shapeBlurb (processor.apvts.getRawParameterValue (ParamID::shape)->load()),
+        g.drawFittedText (shapeBlurb (rba::currentValue (processor.apvts, ParamID::shape)),
                           modeSection.reduced (14, 10).removeFromBottom (30), juce::Justification::centred, 2);
     }
 
@@ -410,11 +411,11 @@ RazorEditor::RazorEditor (RazorProcessor& p)
     constexpr double aspect = (double) RazorView::designWidth / (double) RazorView::designHeight;
     setResizable (true, true);
     setResizeLimits (RazorView::designWidth * 6 / 10, RazorView::designHeight * 6 / 10,
-                     RazorView::designWidth * 2, RazorView::designHeight * 2);
+                     RazorView::designWidth * 3, RazorView::designHeight * 3);
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio (aspect);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
-    openScale = rba::EditorSize::initialScale ("Razor", RazorView::designWidth, RazorView::designHeight, 0.6f, 2.0f);
+    openScale = rba::EditorSize::initialScale ("Razor", RazorView::designWidth, RazorView::designHeight, 0.6f, 3.0f, p.wrapperType);
     setSize (juce::roundToInt (RazorView::designWidth * openScale), juce::roundToInt (RazorView::designHeight * openScale));
 
     startTimerHz (30);
@@ -432,4 +433,7 @@ void RazorEditor::resized()
 {
     const auto scale = (float) getWidth() / (float) RazorView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
+    // Remember a size the user picked as soon as they pick it (some hosts keep the window alive when closed).
+    if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
+        rba::EditorSize::rememberScaleSoon ("Razor", scale);
 }

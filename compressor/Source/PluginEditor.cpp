@@ -1,3 +1,4 @@
+#include <rba/ParamValue.h>
 #include "PluginEditor.h"
 #include <rba/EditorSize.h>
 
@@ -158,9 +159,9 @@ void ChromaView::poll()
     inMeter.setLevel (m.inputPeak.exchange (0.0f));
     outMeter.setLevel (m.outputPeak.exchange (0.0f));
 
-    const bool keyOn = state.getRawParameterValue (ParamID::keyOn)->load() > 0.5f;
-    const bool external = juce::roundToInt (state.getRawParameterValue (ParamID::keySource)->load()) == 0;
-    const bool listening = state.getRawParameterValue (ParamID::keyListen)->load() > 0.5f;
+    const bool keyOn = rba::currentValue (state, ParamID::keyOn) > 0.5f;
+    const bool external = juce::roundToInt (rba::currentValue (state, ParamID::keySource)) == 0;
+    const bool listening = rba::currentValue (state, ParamID::keyListen) > 0.5f;
 
     juce::String status;
     bool warning = false;
@@ -174,7 +175,7 @@ void ChromaView::poll()
         }
         else
         {
-            const auto hz = state.getRawParameterValue (ParamID::keyFreq)->load();
+            const auto hz = rba::currentValue (state, ParamID::keyFreq);
             status = "KEY" + dot + "FREQ " + (hz >= 1000.0f ? juce::String (hz / 1000.0f, 1) + " KHZ" : juce::String (juce::roundToInt (hz)) + " HZ");
         }
         if (listening)
@@ -239,7 +240,7 @@ void ChromaView::paint (juce::Graphics& g)
     g.drawText ("PRESET", juce::Rectangle<int> (margin, presets.getY(), 60, presets.getHeight()).toFloat(), juce::Justification::centredLeft, false);
 
     // Cards
-    const bool keyOn = state.getRawParameterValue (ParamID::keyOn)->load() > 0.5f;
+    const bool keyOn = rba::currentValue (state, ParamID::keyOn) > 0.5f;
     auto card = [&] (juce::Rectangle<int> r, juce::Colour col, const juce::String& title, const juce::String& subtitle, bool lit)
     {
         paintCard (g, r.toFloat(), col, lit);
@@ -360,11 +361,11 @@ ChromaEditor::ChromaEditor (ChromaProcessor& p)
     constexpr double aspect = (double) ChromaView::designWidth / (double) ChromaView::designHeight;
     setResizable (true, true);
     setResizeLimits (ChromaView::designWidth * 7 / 10, ChromaView::designHeight * 7 / 10,
-                     ChromaView::designWidth * 2, ChromaView::designHeight * 2);
+                     ChromaView::designWidth * 3, ChromaView::designHeight * 3);
     if (auto* constrainer = getConstrainer())
         constrainer->setFixedAspectRatio (aspect);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
-    openScale = rba::EditorSize::initialScale ("Chroma", ChromaView::designWidth, ChromaView::designHeight, 0.7f, 2.0f);
+    openScale = rba::EditorSize::initialScale ("Chroma", ChromaView::designWidth, ChromaView::designHeight, 0.7f, 3.0f, p.wrapperType);
     setSize (juce::roundToInt (ChromaView::designWidth * openScale), juce::roundToInt (ChromaView::designHeight * openScale));
 
     startTimerHz (30);
@@ -382,4 +383,7 @@ void ChromaEditor::resized()
 {
     const auto scale = (float) getWidth() / (float) ChromaView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
+    // Remember a size the user picked as soon as they pick it (some hosts keep the window alive when closed).
+    if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
+        rba::EditorSize::rememberScaleSoon ("Chroma", scale);
 }

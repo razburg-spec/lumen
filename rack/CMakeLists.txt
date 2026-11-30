@@ -99,8 +99,12 @@ target_sources(ProPartnerRack PRIVATE
     ${PACK_ROOT}/shared/rba/ActivationPanel.cpp)
 target_include_directories(ProPartnerRack PRIVATE Source Source/shim ${PACK_ROOT}/shared)
 
+# Until the Pro Partner Pack goes on sale (Paddle subscriptions live), test builds run without the
+# evaluation gaps, since the pack cannot be activated on the site yet. Turn ON for the release.
+option(PRO_PACK_EVALUATION "Insert evaluation gaps while not activated" OFF)
 target_compile_definitions(ProPartnerRack PUBLIC
     RBA_PRODUCT_SLUG=\"propartnerrack\"
+    RBA_EVALUATION_GAPS=$<BOOL:${PRO_PACK_EVALUATION}>
     RBA_IN_RACK=1
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0

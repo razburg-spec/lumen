@@ -91,7 +91,7 @@ void VertexProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
         triggerAsyncUpdate();
     }
 
-    const bool unlicensed = licence->grant() != expectedGrant;
+    const bool unlicensed = RBA_EVALUATION_GAPS && licence->grant() != expectedGrant;
     if (unlicensed)
     {
         dryBuffer.setSize (main.getNumChannels(), numSamples, false, false, true);

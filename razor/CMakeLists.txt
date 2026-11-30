@@ -75,8 +75,12 @@ juce_add_binary_data(RazorData SOURCES Resources/Manual.md Resources/fonts/Great
     Resources/render/panel.jpg Resources/render/strip.jpg Resources/render/knob96.png Resources/render/knob66.png Resources/render/knob46.png
     Resources/render/toggle_up.png Resources/render/toggle_down.png Resources/render/key_up.png Resources/render/key_down.png)
 
+# Until the Pro Partner Pack goes on sale (Paddle subscriptions live), test builds run without the
+# evaluation gaps, since the pack cannot be activated on the site yet. Turn ON for the release.
+option(PRO_PACK_EVALUATION "Insert evaluation gaps while not activated" OFF)
 target_compile_definitions(Razor PUBLIC
     RBA_PRODUCT_SLUG=\"razor\"
+    RBA_EVALUATION_GAPS=$<BOOL:${PRO_PACK_EVALUATION}>
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0

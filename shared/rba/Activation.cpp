@@ -1,4 +1,5 @@
 #include "Activation.h"
+#include "Licence.h"
 #include <cstring>
 #include <random>
 
@@ -15,6 +16,8 @@ namespace
     constexpr auto apiBase = "https://cmolzvodpvktkjgrfrtt.supabase.co/rest/v1/rpc/";
     constexpr auto apiKey  = "sb_publishable_2AvUWy3rpblb4qEOgNutVw_4Gfx197l";
     constexpr auto siteAccount = "https://audiocrafts.razburg.com/account/";
+    // Signs licences (audiocrafts-site functions/api/licence.js). Only the site holds the key.
+    constexpr auto licenceEndpoint = "https://audiocrafts.razburg.com/api/licence";
 
     constexpr juce::int64 msPerDay = 24 * 60 * 60 * 1000LL;
     juce::int64 now() { return juce::Time::currentTimeMillis(); }
@@ -152,17 +155,64 @@ Activation::Reply Activation::parseCheck (int status, const juce::String& body, 
     return reply;
 }
 
+Activation::Reply Activation::parseLicence (int status, const juce::String& body, juce::String& licence, bool& lapsed)
+{
+    lapsed = false;
+    licence = {};
+    if (status != 200)
+        return Reply::unreachable;
+    const auto json = juce::JSON::parse (body);
+    const auto ok = json["ok"];
+    if (! ok.isBool())
+        return Reply::unreachable;
+    if (! (bool) ok)
+        return Reply::no;
+    const auto sub = json["subscription"];
+    lapsed = sub.isBool() && ! (bool) sub;
+    licence = json["licence"].toString();
+    // An answer must carry a licence we can verify, unless it says the subscription lapsed.
+    // Anything else (a proxy page, a fake server) counts as "could not reach the site".
+    licence::Claims claims;
+    if (! lapsed && ! licence::isUsable (licence.toStdString(), RBA_PRODUCT_SLUG, thisMachine().toStdString(),
+                                         juce::Time::currentTimeMillis() / 1000, claims))
+    {
+        licence = {};
+        return Reply::unreachable;
+    }
+    return Reply::ok;
+}
+
+int Activation::requestLicence (const juce::String& token, juce::String& body)
+{
+    auto* args = new juce::DynamicObject();
+    args->setProperty ("token", token);
+    args->setProperty ("machine", thisMachine());
+    args->setProperty ("product", RBA_PRODUCT_SLUG);
+    args->setProperty ("version", JucePlugin_VersionString);
+   #if JUCE_MAC
+    args->setProperty ("os", "mac");
+   #elif JUCE_WINDOWS
+    args->setProperty ("os", "windows");
+   #endif
+    return post (licenceEndpoint, {}, juce::var (args), body);
+}
+
 int Activation::rpc (const juce::String& function, const juce::var& args, juce::String& body)
+{
+    return post (juce::String (apiBase) + function,
+                 juce::String ("apikey: ") + apiKey + "\r\n", args, body);
+}
+
+int Activation::post (const juce::String& endpoint, const juce::String& extraHeaders, const juce::var& args, juce::String& body)
 {
     int status = 0;
     const auto options = juce::URL::InputStreamOptions (juce::URL::ParameterHandling::inPostData)
                              .withConnectionTimeoutMs (10000)
                              .withHttpRequestCmd ("POST")
-                             .withExtraHeaders (juce::String ("apikey: ") + apiKey
-                                                + "\r\nContent-Type: application/json\r\nAccept: application/json")
+                             .withExtraHeaders (extraHeaders + "Content-Type: application/json\r\nAccept: application/json")
                              .withStatusCode (&status);
 
-    const auto url = juce::URL (juce::String (apiBase) + function).withPOSTData (juce::JSON::toString (args, true));
+    const auto url = juce::URL (endpoint).withPOSTData (juce::JSON::toString (args, true));
     if (auto stream = url.createInputStream (options))
     {
         juce::MemoryOutputStream out;
@@ -202,6 +252,12 @@ Activation::Status Activation::getStatus() const
     return { state, record.email, problem, record.token.isNotEmpty() && record.lapsed };
 }
 
+juce::String Activation::currentLicence() const
+{
+    const juce::ScopedLock sl (lock);
+    return record.licence;
+}
+
 bool Activation::isActivated() const
 {
     const juce::ScopedLock sl (lock);
@@ -217,7 +273,7 @@ void Activation::refresh()
         const bool clockWentBack = record.lastSeen > 0 && t < record.lastSeen - msPerDay;
 
         if (record.token.isNotEmpty())
-            newState = (t - record.lastCheck <= offlineGraceDays * msPerDay && ! clockWentBack && ! record.lapsed)
+            newState = (! clockWentBack && ! record.lapsed && (licenceIsUsable (t) || legacyIsUsable (t)))
                            ? State::activated : State::verifyNeeded;
         else if (nonce.isNotEmpty())
             newState = State::waiting;
@@ -234,6 +290,50 @@ void Activation::refresh()
     }
 
     grantWord.store (newState == State::activated ? grantFor (thisMachine()) : 0u, std::memory_order_relaxed);
+}
+
+// Lock held. A licence signed by the site for this product and this computer, not expired.
+bool Activation::licenceIsUsable (juce::int64 t)
+{
+    if (record.licence.isEmpty())
+        return false;
+    if (record.licence != checkedLicence)
+    {
+        checkedLicence = record.licence;
+        licenceOk = licence::verify (record.licence.toStdString(), claims);
+    }
+    return licenceOk
+        && claims.product == RBA_PRODUCT_SLUG
+        && claims.machine == thisMachine().toStdString()
+        && t / 1000 <= claims.expiresAt
+        && t / 1000 >= claims.issuedAt - 24 * 60 * 60;
+}
+
+// Lock held. Activations made before signed licences existed (Lumen, Chroma, Prism up to
+// late 2026) keep working offline until RBA_LEGACY_ACTIVATION_UNTIL, so nobody has to
+// activate again. The first time the site is reachable they are swapped for a signed licence.
+bool Activation::legacyIsUsable (juce::int64 t)
+{
+   #ifdef RBA_LEGACY_ACTIVATION_UNTIL
+    return record.licence.isEmpty()
+        && t < (juce::int64) RBA_LEGACY_ACTIVATION_UNTIL
+        && record.lastCheck <= t + msPerDay                       // no "checked in the future"
+        && t - record.lastCheck <= offlineGraceDays * msPerDay;
+   #else
+    juce::ignoreUnused (t);
+    return false;   // products released with signed licences never accept the old format
+   #endif
+}
+
+// Lock held. When to ask the site for a fresh licence.
+bool Activation::recheckDue (juce::int64 t) const
+{
+    if (record.lapsed)
+        return t - record.lastCheck > 60 * 60 * 1000LL;
+    if (record.licence.isEmpty() || ! licenceOk || checkedLicence != record.licence)
+        return true;   // legacy record or bad licence: swap it as soon as the site answers
+    const auto refreshAfter = claims.refreshAfter > 0 ? claims.refreshAfter : (juce::int64) revalidateEveryDays * 86400;
+    return t / 1000 >= claims.issuedAt + refreshAfter || t / 1000 < claims.issuedAt - 24 * 60 * 60;
 }
 
 void Activation::timerCallback()
@@ -267,7 +367,7 @@ void Activation::timerCallback()
             }
         }
 
-        if (record.token.isNotEmpty() && t - record.lastCheck > (record.lapsed ? 60 * 60 * 1000LL : revalidateEveryDays * msPerDay)
+        if (record.token.isNotEmpty() && recheckDue (t)
             && ! checking && t - lastPoll > 10 * 60 * 1000LL)
         {
             lastPoll = t;   // at most one quiet re-check attempt every 10 minutes
@@ -347,9 +447,17 @@ void Activation::pollOnce()
     {
         auto* args = new juce::DynamicObject();
         args->setProperty ("p_nonce", n);
-        juce::String body, token, email;
+        juce::String body, token, email, signedLicence;
         const auto status = rpc ("activation_poll", juce::var (args), body);
         const auto reply = parsePoll (status, body, token, email);
+        bool lapsed = false;
+        if (reply == Reply::ok)
+        {
+            juce::String licenceBody;
+            const auto licenceStatus = requestLicence (token, licenceBody);
+            if (parseLicence (licenceStatus, licenceBody, signedLicence, lapsed) != Reply::ok)
+                signedLicence = {};   // fetched again by the next quiet re-check
+        }
 
         onMessageThread (weak, [=] (Activation& a)
         {
@@ -364,6 +472,8 @@ void Activation::pollOnce()
                 a.problem = {};
                 a.record.token = token;
                 a.record.email = email;
+                a.record.licence = signedLicence;
+                a.record.lapsed = lapsed;
                 a.record.activatedAt = a.record.lastCheck = now();
                 a.save();
             }
@@ -389,13 +499,10 @@ void Activation::verifyNow (Done done)
 
     pool.addJob ([token, done, weak = juce::WeakReference<Activation> (this)]
     {
-        auto* args = new juce::DynamicObject();
-        args->setProperty ("p_token", token);
-        args->setProperty ("p_machine", thisMachine());
-        juce::String body;
-        const auto status = rpc ("activation_check", juce::var (args), body);
+        juce::String body, signedLicence;
+        const auto status = requestLicence (token, body);
         bool lapsed = false;
-        const auto reply = parseCheck (status, body, lapsed);
+        const auto reply = parseLicence (status, body, signedLicence, lapsed);
 
         onMessageThread (weak, [=] (Activation& a)
         {
@@ -408,6 +515,7 @@ void Activation::verifyNow (Done done)
                     {
                         a.record.lastCheck = now();
                         a.record.lapsed = lapsed;
+                        a.record.licence = signedLicence;   // empty when lapsed
                         a.problem = lapsed ? juce::String ("Your subscription is not active. Renew it in your account, then click Check again.")
                                            : juce::String();
                     }
@@ -476,6 +584,7 @@ void Activation::save() const
     obj->setProperty ("c", record.lastCheck);
     obj->setProperty ("s", record.lastSeen);
     obj->setProperty ("x", record.lapsed);
+    obj->setProperty ("l", record.licence);
     writeSealed (stateFile(), juce::JSON::toString (juce::var (obj), true));
 }
 
@@ -489,6 +598,7 @@ void Activation::load()
     record.activatedAt = (juce::int64) json["a"];
     record.lastCheck = (juce::int64) json["c"];
     record.lastSeen = juce::jmax (record.lastSeen, (juce::int64) json["s"]);
-    record.lapsed = (bool) json["x"];   // absent in files from older builds: false
+    record.lapsed = (bool) json["x"];
+    record.licence = json["l"].toString();   // absent before signed licences (legacy record) and in older files
 }
 } // namespace rba

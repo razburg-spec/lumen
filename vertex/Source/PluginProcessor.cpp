@@ -104,6 +104,8 @@ void VertexProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
     if (unlicensed)
         applyEvaluationGaps (main, numSamples);
+    guard->noteBlock (numSamples, getSampleRate(), unlicensed, RBA_EVALUATION_GAPS);
+    guard->process (main, guardVoice);
 }
 
 const std::vector<rba::state::Migration>& VertexProcessor::stateMigrations()

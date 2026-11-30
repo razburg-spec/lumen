@@ -6,6 +6,7 @@
 #include "ParamHistory.h"
 #include <rba/StateIO.h>
 #include <rba/Activation.h>
+#include <rba/Guard.h>
 
 class VertexProcessor : public juce::AudioProcessor,
                         private juce::AsyncUpdater
@@ -63,6 +64,8 @@ private:
 
     // Until Vertex is activated on this computer, the track passes unprocessed for 1.5 s every 40 s.
     const juce::uint32 expectedGrant = rba::Activation::grantFor (rba::Activation::thisMachine());
+    juce::SharedResourcePointer<rba::Guard> guard;   // independent tamper checks (shared/rba/Guard.h)
+    rba::GuardVoice guardVoice;
     juce::AudioBuffer<float> dryBuffer;
     juce::int64 evaluationClock = 0;
     int gapPeriod = 0, gapLength = 0;

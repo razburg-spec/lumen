@@ -66,6 +66,8 @@ target_sources(Gravity PRIVATE
     ../shared/rba/UpdateChecker.cpp
     ../shared/rba/UpdateBanner.cpp
     ../shared/rba/Activation.cpp
+    ../shared/rba/Licence.cpp
+    ../shared/rba/Guard.cpp
     ../shared/rba/ActivationPanel.cpp)
 target_include_directories(Gravity PRIVATE ../shared)
 
@@ -84,6 +86,8 @@ target_compile_definitions(Gravity PUBLIC
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../shared/rba/Hardening.cmake)
+rba_harden(Gravity)
 
 target_link_libraries(Gravity
     PRIVATE GravityData juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography

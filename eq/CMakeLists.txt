@@ -66,6 +66,8 @@ target_sources(Prism PRIVATE
     ../shared/rba/UpdateChecker.cpp
     ../shared/rba/UpdateBanner.cpp
     ../shared/rba/Activation.cpp
+    ../shared/rba/Licence.cpp
+    ../shared/rba/Guard.cpp
     ../shared/rba/ActivationPanel.cpp)
 target_include_directories(Prism PRIVATE ../shared)
 
@@ -74,10 +76,13 @@ juce_add_binary_data(PrismData SOURCES Resources/Manual.md)
 
 target_compile_definitions(Prism PUBLIC
     RBA_PRODUCT_SLUG=\"prism\"
+    RBA_LEGACY_ACTIVATION_UNTIL=1803859200000LL   # 2027-03-01: activations from before signed licences
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../shared/rba/Hardening.cmake)
+rba_harden(Prism)
 
 target_link_libraries(Prism
     PRIVATE PrismData juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography

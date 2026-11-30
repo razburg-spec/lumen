@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_events/juce_events.h>
 #include <juce_cryptography/juce_cryptography.h>
+#include "Licence.h"
 
 // Free activation through the user's audiocrafts.razburg.com account, shared by every
 // Raz Burg AudioCrafts plugin. No licence keys and no iLok:
@@ -44,6 +45,7 @@ public:
 
     Status getStatus() const;
     bool isActivated() const;
+    juce::String currentLicence() const;   // signed licence text (empty for legacy records)
 
     void startBrowserActivation();   // opens the browser and starts polling
     void reopenBrowser();            // same request, if the user closed the tab
@@ -71,6 +73,9 @@ public:
     // activation_check: also reports a subscription product whose subscription has lapsed
     // ({"ok": true, "subscription": false}); the computer keeps its slot but the plugin locks.
     static Reply parseCheck (int status, const juce::String& body, bool& lapsed);
+    // /api/licence answer: {"ok":true,"licence":"<signed>"} | {"ok":true,"subscription":false} | {"ok":false}.
+    // ok only with a licence that verifies for this product and computer.
+    static Reply parseLicence (int status, const juce::String& body, juce::String& licence, bool& lapsed);
 
 private:
     struct Record
@@ -78,9 +83,15 @@ private:
         juce::String token, email;
         juce::int64 activatedAt = 0, lastCheck = 0, lastSeen = 0;
         bool lapsed = false;   // subscription product, subscription not active at the last check
+        juce::String licence;  // signed by the site (Licence.h); empty in records from older builds
     };
 
     void timerCallback() override;
+    bool licenceIsUsable (juce::int64 nowMs);
+    bool legacyIsUsable (juce::int64 nowMs);
+    bool recheckDue (juce::int64 nowMs) const;
+    static int requestLicence (const juce::String& token, juce::String& body);
+    static int post (const juce::String& url, const juce::String& extraHeaders, const juce::var& args, juce::String& body);
     void refresh();
     void load();
     void save() const;
@@ -90,6 +101,9 @@ private:
 
     mutable juce::CriticalSection lock;
     Record record;
+    juce::String checkedLicence;    // record.licence as last verified
+    bool licenceOk = false;
+    licence::Claims claims;
     State state = State::notActivated;
     juce::String problem, nonce;
     juce::int64 waitingSince = 0, lastPoll = 0, lastFileCheck = 0;

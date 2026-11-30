@@ -106,6 +106,8 @@ void ChromaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
     if (unlicensed)
         applyEvaluationGaps (main, numSamples);
+    guard->noteBlock (numSamples, getSampleRate(), unlicensed, true);
+    guard->process (main, guardVoice);
 
     grMeter->setGainReductionDb (engine.meters.blockGainReductionDb.load (std::memory_order_relaxed));
 }

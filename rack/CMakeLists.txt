@@ -96,6 +96,8 @@ target_sources(ProPartnerRack PRIVATE
     ${PACK_ROOT}/shared/rba/UpdateChecker.cpp
     ${PACK_ROOT}/shared/rba/UpdateBanner.cpp
     ${PACK_ROOT}/shared/rba/Activation.cpp
+    ${PACK_ROOT}/shared/rba/Licence.cpp
+    ${PACK_ROOT}/shared/rba/Guard.cpp
     ${PACK_ROOT}/shared/rba/ActivationPanel.cpp)
 target_include_directories(ProPartnerRack PRIVATE Source Source/shim ${PACK_ROOT}/shared)
 
@@ -110,6 +112,8 @@ target_compile_definitions(ProPartnerRack PUBLIC
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
+include(${PACK_ROOT}/shared/rba/Hardening.cmake)
+rba_harden(ProPartnerRack)
 
 target_link_libraries(ProPartnerRack
     PRIVATE GravityBin VertexBin RazorBin juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography

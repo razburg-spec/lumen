@@ -95,8 +95,11 @@ void LumenProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     coloration.setValue (colorationParam->load());
     coloration.process (buffer);
 
-    if (licence->grant() != expectedGrant)
+    const bool unlicensed = licence->grant() != expectedGrant;
+    if (unlicensed)
         applyEvaluationGaps (buffer, numSamples);
+    guard->noteBlock (numSamples, getSampleRate(), unlicensed, true);
+    guard->process (buffer, guardVoice);
 }
 
 void LumenProcessor::applyEvaluationGaps (juce::AudioBuffer<float>& buffer, int numSamples)

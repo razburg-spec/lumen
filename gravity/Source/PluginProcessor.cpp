@@ -119,6 +119,8 @@ void GravityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
 
     if (unlicensed)
         applyEvaluationGaps (main, numSamples);
+    guard->noteBlock (numSamples, getSampleRate(), unlicensed, RBA_EVALUATION_GAPS);
+    guard->process (main, guardVoice);
 }
 
 const std::vector<rba::state::Migration>& GravityProcessor::stateMigrations()

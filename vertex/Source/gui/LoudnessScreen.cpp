@@ -1,3 +1,4 @@
+#include <rba/ParamValue.h>
 #include "LoudnessScreen.h"
 #include "Theme.h"
 #include "../Parameters.h"
@@ -103,7 +104,7 @@ void LoudnessScreen::paint (juce::Graphics& g)
     r.removeFromTop (w.getHeight() + 8.0f);
     auto bottomRow = r.removeFromBottom (18.0f);
     const auto& t = Choices::targets()[(size_t) juce::jlimit (0, (int) Choices::targets().size() - 1,
-                                                              juce::roundToInt (state.getRawParameterValue (ParamID::target)->load()))];
+                                                              juce::roundToInt (rba::currentValue (state, ParamID::target)))];
     const float st = engine.loudness.shortTerm(), integ = engine.loudness.integrated();
 
     struct Cell { const char* label; juce::String value; juce::Colour colour; bool big; };
@@ -182,7 +183,7 @@ void LoudnessScreen::mouseDown (const juce::MouseEvent& e)
 void LoudnessScreen::showTargetMenu()
 {
     juce::PopupMenu menu;
-    const int current = juce::roundToInt (state.getRawParameterValue (ParamID::target)->load());
+    const int current = juce::roundToInt (rba::currentValue (state, ParamID::target));
     int id = 1;
     for (auto& t : Choices::targets())
     {

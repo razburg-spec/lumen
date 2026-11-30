@@ -1,3 +1,4 @@
+#include <rba/ParamValue.h>
 #include "PluginEditor.h"
 #include <rba/EditorSize.h>
 
@@ -130,7 +131,7 @@ void GravityView::setReleaseMode (int m)
 
 void GravityView::updateReleaseControls()
 {
-    const int m = juce::roundToInt (processor.apvts.getRawParameterValue (ParamID::releaseMode)->load());
+    const int m = juce::roundToInt (rba::currentValue (processor.apvts, ParamID::releaseMode));
     autoRelease.setToggleState (m == 1, juce::dontSendNotification);
     syncRelease.setToggleState (m == 2, juce::dontSendNotification);
     if (m != releaseModeShown)
@@ -206,7 +207,7 @@ void GravityView::poll()
     glueMeter.setValue ((glue - juce::jmax (0.0f, punch)) / 4.0f);
     glueMeter.setReadout ("glue " + dbText (glue) + " dB   transients " + dbText (-punch) + " dB");
 
-    if (processor.apvts.getRawParameterValue (ParamID::autoGain)->load() > 0.5f)
+    if (rba::currentValue (processor.apvts, ParamID::autoGain) > 0.5f)
         grMeter.setReadout ("auto gain " + dbText (m.autoGainDb.load()) + " dB");
     else
         grMeter.setReadout ({});
@@ -264,7 +265,7 @@ void GravityView::paint (juce::Graphics& g)
         g.setColour (Theme::scale);
         g.setFont (Theme::caps (9.0f, 0.22f));
         g.drawText ("STEREO BUS COMPRESSOR", s.removeFromTop (14.0f), juce::Justification::centredLeft, false);
-        const int m = juce::roundToInt (processor.apvts.getRawParameterValue (ParamID::mode)->load());
+        const int m = juce::roundToInt (rba::currentValue (processor.apvts, ParamID::mode));
         g.setColour (Theme::amberInk.withAlpha (0.9f));
         g.setFont (Theme::font (11.0f));
         g.drawFittedText (GravityModes::blurb (m), modeSection.reduced (14, 10).removeFromBottom (30), juce::Justification::centred, 2);
@@ -425,11 +426,11 @@ GravityEditor::GravityEditor (GravityProcessor& p)
     constexpr double aspect = (double) GravityView::designWidth / (double) GravityView::designHeight;
     setResizable (true, true);
     setResizeLimits (GravityView::designWidth * 6 / 10, GravityView::designHeight * 6 / 10,
-                     GravityView::designWidth * 2, GravityView::designHeight * 2);
+                     GravityView::designWidth * 3, GravityView::designHeight * 3);
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio (aspect);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
-    openScale = rba::EditorSize::initialScale ("Gravity", GravityView::designWidth, GravityView::designHeight, 0.6f, 2.0f);
+    openScale = rba::EditorSize::initialScale ("Gravity", GravityView::designWidth, GravityView::designHeight, 0.6f, 3.0f, p.wrapperType);
     setSize (juce::roundToInt (GravityView::designWidth * openScale), juce::roundToInt (GravityView::designHeight * openScale));
 
     startTimerHz (30);
@@ -447,4 +448,7 @@ void GravityEditor::resized()
 {
     const auto scale = (float) getWidth() / (float) GravityView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
+    // Remember a size the user picked as soon as they pick it (some hosts keep the window alive when closed).
+    if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
+        rba::EditorSize::rememberScaleSoon ("Gravity", scale);
 }

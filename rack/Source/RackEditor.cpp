@@ -327,7 +327,7 @@ RackEditor::RackEditor (RackProcessor& p)
     processor.layoutChanged.addChangeListener (this);
     setResizable (true, true);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
-    scale = openScale = rba::EditorSize::initialScale ("ProPartnerRack", RackView::designWidth, view.getDesignHeight(), 0.5f, 2.0f);
+    scale = openScale = rba::EditorSize::initialScale ("ProPartnerRack", RackView::designWidth, view.getDesignHeight(), 0.5f, 3.0f, p.wrapperType);
     applyHeight();
 }
 
@@ -346,7 +346,7 @@ void RackEditor::changeListenerCallback (juce::ChangeBroadcaster*)
 void RackEditor::applyHeight()
 {
     const int h = view.getDesignHeight();
-    setResizeLimits (RackView::designWidth * 5 / 10, h * 5 / 10, RackView::designWidth * 2, h * 2);
+    setResizeLimits (RackView::designWidth * 5 / 10, h * 5 / 10, RackView::designWidth * 3, h * 3);
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio ((double) RackView::designWidth / (double) h);
     setSize (juce::roundToInt (RackView::designWidth * scale), juce::roundToInt (h * scale));
@@ -358,4 +358,7 @@ void RackEditor::resized()
     if (getWidth() > 0)
         scale = (float) getWidth() / (float) RackView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
+    // Remember a size the user picked as soon as they pick it (some hosts keep the window alive when closed).
+    if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
+        rba::EditorSize::rememberScaleSoon ("ProPartnerRack", scale);
 }

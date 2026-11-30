@@ -154,8 +154,24 @@ void ChromeKnob::paint (juce::Graphics& g)
     else
     {
         g.setColour (Theme::legend.withAlpha (dimmed ? 0.6f : 1.0f));
-        g.setFont (Theme::label (size == Size::small ? 11.5f : 13.0f));
-        g.drawText (dimmed && dimCaption.isNotEmpty() ? title + "  " + dimCaption : title, titleArea, juce::Justification::centred, false);
+        const auto font = Theme::label (size == Size::small ? 11.5f : 13.0f);
+        g.setFont (font);
+        const auto oneLine = dimmed && dimCaption.isNotEmpty() ? title + "  " + dimCaption : title;
+        if (oneLine == title || juce::GlyphArrangement::getStringWidth (font, oneLine) <= (float) getWidth() - 4.0f)
+        {
+            g.drawText (oneLine, titleArea, juce::Justification::centred, false);
+        }
+        else if (titleArea.getBottom() + 13.0f <= (float) getHeight())
+        {
+            // Too wide for one line: the caption goes underneath, a little smaller, never cut off.
+            g.drawText (title, titleArea, juce::Justification::centred, false);
+            g.setFont (Theme::label (size == Size::small ? 10.0f : 11.0f));
+            g.drawText (dimCaption, titleArea.translated (0.0f, 13.0f), juce::Justification::centred, false);
+        }
+        else
+        {
+            g.drawFittedText (oneLine, titleArea.toNearestInt(), juce::Justification::centred, 1, 0.6f);
+        }
     }
 }
 
@@ -408,11 +424,13 @@ void LampButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
         }
     }
 
-    // On: an amber ring around the key and an amber legend, so the state reads at a glance.
+    // On: the key face glows amber and the legend turns amber, so the state reads at a glance.
     if (on)
     {
-        g.setColour (Theme::amber.withAlpha (0.85f * alpha));
-        g.drawRoundedRectangle (juce::Rectangle<float> (31.0f, 31.0f).withCentre (key.getCentre()), 5.0f, 1.5f);
+        g.setColour (Theme::amber.withAlpha (0.28f * alpha));
+        g.fillRoundedRectangle (key.reduced (2.0f), 3.0f);
+        g.setColour (Theme::amber.withAlpha (0.75f * alpha));
+        g.drawRoundedRectangle (key.reduced (2.0f), 3.0f, 1.2f);
     }
     g.setColour ((on ? Theme::amberInk : Theme::legend).withAlpha (alpha));
     g.setFont (Theme::label (11.5f));

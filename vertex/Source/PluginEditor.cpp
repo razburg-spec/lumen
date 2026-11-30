@@ -1,3 +1,4 @@
+#include <rba/ParamValue.h>
 #include "PluginEditor.h"
 #include <rba/EditorSize.h>
 
@@ -148,12 +149,12 @@ VertexView::~VertexView()
 
 void VertexView::updatePhaseLamp()
 {
-    linearPhase.setToggleState (processor.apvts.getRawParameterValue (ParamID::phase)->load() < 0.5f, juce::dontSendNotification);
+    linearPhase.setToggleState (rba::currentValue (processor.apvts, ParamID::phase) < 0.5f, juce::dontSendNotification);
 }
 
 void VertexView::updateModeControls()
 {
-    const bool ember = processor.apvts.getRawParameterValue (ParamID::mode)->load() > 0.5f;
+    const bool ember = rba::currentValue (processor.apvts, ParamID::mode) > 0.5f;
     warmth.setDimmed (! ember, "(Ember only)");
     repaint();
 }
@@ -163,7 +164,7 @@ void VertexView::applyAssistant()
     auto& a = processor.getEngine().assistant;
     a.state = VertexEngine::Assistant::idle;
     const auto& t = Choices::targets()[(size_t) juce::jlimit (0, (int) Choices::targets().size() - 1,
-                                                              juce::roundToInt (processor.apvts.getRawParameterValue (ParamID::target)->load()))];
+                                                              juce::roundToInt (rba::currentValue (processor.apvts, ParamID::target)))];
     const auto s = VertexEngine::suggest (t.lufs, t.ceiling, a.inputLufs.load(), a.peakDb.load(), a.lowRatio.load(), a.lraLu.load());
     processor.history.performAsOneStep ([&]
     {
@@ -296,7 +297,7 @@ void VertexView::paint (juce::Graphics& g)
         g.setColour (Theme::scale);
         g.setFont (Theme::caps (9.0f, 0.22f));
         g.drawText ("TRUE PEAK MASTERING LIMITER", s.removeFromTop (14.0f), juce::Justification::centredLeft, false);
-        const bool ember = processor.apvts.getRawParameterValue (ParamID::mode)->load() > 0.5f;
+        const bool ember = rba::currentValue (processor.apvts, ParamID::mode) > 0.5f;
         g.setColour (Theme::amberInk.withAlpha (0.9f));
         g.setFont (Theme::font (11.0f));
         g.drawFittedText (ember ? "Ember: valve warmth and glow, a softer knee, a slower breath."
@@ -476,11 +477,11 @@ VertexEditor::VertexEditor (VertexProcessor& p)
     constexpr double aspect = (double) VertexView::designWidth / (double) VertexView::designHeight;
     setResizable (true, true);
     setResizeLimits (VertexView::designWidth * 6 / 10, VertexView::designHeight * 6 / 10,
-                     VertexView::designWidth * 2, VertexView::designHeight * 2);
+                     VertexView::designWidth * 3, VertexView::designHeight * 3);
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio (aspect);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
-    openScale = rba::EditorSize::initialScale ("Vertex", VertexView::designWidth, VertexView::designHeight, 0.6f, 2.0f);
+    openScale = rba::EditorSize::initialScale ("Vertex", VertexView::designWidth, VertexView::designHeight, 0.6f, 3.0f, p.wrapperType);
     setSize (juce::roundToInt (VertexView::designWidth * openScale), juce::roundToInt (VertexView::designHeight * openScale));
 
     startTimerHz (30);
@@ -498,4 +499,7 @@ void VertexEditor::resized()
 {
     const auto scale = (float) getWidth() / (float) VertexView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
+    // Remember a size the user picked as soon as they pick it (some hosts keep the window alive when closed).
+    if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
+        rba::EditorSize::rememberScaleSoon ("Vertex", scale);
 }

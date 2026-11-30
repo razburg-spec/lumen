@@ -1,3 +1,4 @@
+#include <rba/ParamValue.h>
 #include "ClipScreen.h"
 #include "Theme.h"
 #include "../Parameters.h"
@@ -57,7 +58,7 @@ void ClipScreen::paintMap (juce::Graphics& g, juce::Rectangle<float> w)
     auto yOf = [&] (float lin, float sign) { return mid - sign * half * juce::jmin (1.0f, lin / displayMax); };
 
     // Ceiling lines.
-    const float ceil = juce::Decibels::decibelsToGain (state.getRawParameterValue (ParamID::ceiling)->load());
+    const float ceil = juce::Decibels::decibelsToGain (rba::currentValue (state, ParamID::ceiling));
     g.setColour (warnAmb.withAlpha (0.45f));
     for (float s : { 1.0f, -1.0f })
     {
@@ -125,8 +126,8 @@ void ClipScreen::paintMap (juce::Graphics& g, juce::Rectangle<float> w)
 
 void ClipScreen::paintCurve (juce::Graphics& g, juce::Rectangle<float> a)
 {
-    const float shapePct = state.getRawParameterValue (ParamID::shape)->load();
-    const float warmth = state.getRawParameterValue (ParamID::warmth)->load() / 100.0f;
+    const float shapePct = rba::currentValue (state, ParamID::shape);
+    const float warmth = rba::currentValue (state, ParamID::warmth) / 100.0f;
     auto box = a.reduced (2.0f, 12.0f).withSizeKeepingCentre (a.getWidth() - 4.0f, a.getWidth() - 4.0f);
     box = box.withHeight (juce::jmin (box.getHeight(), a.getHeight() - 14.0f)).withWidth (juce::jmin (box.getWidth(), a.getHeight() - 14.0f));
     box.setCentre (a.getCentreX(), a.getY() + 2.0f + box.getHeight() * 0.5f);

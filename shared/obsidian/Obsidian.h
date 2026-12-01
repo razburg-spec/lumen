@@ -23,10 +23,21 @@ namespace Obsidian
         inline const juce::Colour text       { 0xffdcdee4 };
         inline const juce::Colour muted      { 0xff8a8d96 };
         inline const juce::Colour faint      { 0xff555862 };
-        inline const juce::Colour accent     { 0xffff4f7b };   // rose glow
-        inline const juce::Colour accentSoft { 0xffff8aa8 };
-        inline const juce::Colour accentDeep { 0xff6a1a30 };
+        // The glow colour of the plug-in (rose by default; each product may pick its own with setAccent).
+        inline juce::Colour accent     { 0xffff4f7b };   // rose glow
+        inline juce::Colour accentSoft { 0xffff8aa8 };
+        inline juce::Colour accentDeep { 0xff6a1a30 };
         inline const juce::Colour warning    { 0xffffb04a };
+    }
+
+    // Gives the series' glow a product colour (Velum rose, Matte turquoise). Call once, before the
+    // editor paints. Black and grey parts never change. One accent per binary: a host that links
+    // several Obsidian products into one binary would need per-editor colours instead.
+    inline void setAccent (juce::Colour glow, juce::Colour soft, juce::Colour deep)
+    {
+        Colours::accent = glow;
+        Colours::accentSoft = soft;
+        Colours::accentDeep = deep;
     }
 
     // Embedded typefaces (Inter / Inter Display / JetBrains Mono, SIL OFL).

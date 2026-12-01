@@ -379,7 +379,7 @@ void MatteView::resized()
     const int top = plateArea.getY();
 
     badgeArea  = { getWidth() / 2 - 200, top + 8, 400, 18 };
-    headerArea = { x0, top + 30, 470, 60 };
+    headerArea = { x0, top + 26, 520, 74 };
 
     screenPocket = { x0, top + 102, 800, 330 };
     bandPocket   = { x0, screenPocket.getBottom() + 14, 800, 140 };
@@ -387,7 +387,7 @@ void MatteView::resized()
     mainPocket   = { x0, bandPocket.getBottom() + 14, x1 - x0, plateArea.getBottom() - 14 - bandPocket.getBottom() - 14 };
 
     // Phase selector above the screen; Learn and its length above the side column.
-    phaseSelect.setBounds (screenPocket.getRight() - 336, top + 46, 336, 42);
+    phaseSelect.setBounds (screenPocket.getRight() - 300, top + 46, 300, 42);
     {
         auto l = juce::Rectangle<int> (sidePocket.getX() + 24, top + 46, sidePocket.getWidth() - 48, 42);
         learnLength.setBounds (l.removeFromRight (84));

@@ -21,6 +21,8 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;   // empty spot: add a resonance by hand
+    void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;   // over a node: width
     void mouseExit (const juce::MouseEvent&) override { hoverNode = -1; hoverHandle = -1; repaint(); }
 
     // Text in the top-left corner (Learn status), set by the editor.
@@ -36,6 +38,8 @@ private:
     int handleAt (juce::Point<float>) const;
     void showNodeMenu (int node);
     void showScreenMenu();
+    void askFrequency (int node);
+    void addNodeAt (juce::Point<float>);
 
     MatteProcessor& processor;
     MatteEngine::Display target, shown;

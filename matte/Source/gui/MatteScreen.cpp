@@ -188,9 +188,19 @@ void MatteScreen::paint (juce::Graphics& g)
     for (int i = 0; i < (int) nodes.size(); ++i)
     {
         const auto& n = nodes[(size_t) i];
-        if (! n.enabled)
-            continue;
         const juce::Point<float> c (xForHz (n.hz), yForCut (n.cutDb));
+        if (! n.enabled)
+        {
+            // Bypassed: a grey ring with OFF, still there to switch back on.
+            const float rr = (hoverNode == i || dragNode == i) ? 10.0f : 8.0f;
+            g.setColour (juce::Colours::black.withAlpha (0.85f));
+            g.fillEllipse (juce::Rectangle<float> (rr * 2.0f, rr * 2.0f).withCentre (c));
+            g.setColour (Theme::faint);
+            g.drawEllipse (juce::Rectangle<float> (rr * 2.0f, rr * 2.0f).withCentre (c), 1.6f);
+            g.setFont (Theme::mono (10.0f));
+            g.drawText ("OFF", juce::Rectangle<float> (c.x - 50.0f, c.y + 11.0f, 100.0f, 15.0f), juce::Justification::centred);
+            continue;
+        }
         const float r = (hoverNode == i || dragNode == i) ? 10.0f : 8.0f;
         g.setColour (juce::Colours::black.withAlpha (0.85f));
         g.fillEllipse (juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c));
@@ -243,8 +253,7 @@ void MatteScreen::paint (juce::Graphics& g)
 int MatteScreen::nodeAt (juce::Point<float> p) const
 {
     for (int i = (int) nodes.size() - 1; i >= 0; --i)
-        if (nodes[(size_t) i].enabled
-            && p.getDistanceFrom ({ xForHz (nodes[(size_t) i].hz), yForCut (nodes[(size_t) i].cutDb) }) < 16.0f)
+        if (p.getDistanceFrom ({ xForHz (nodes[(size_t) i].hz), yForCut (nodes[(size_t) i].cutDb) }) < 16.0f)
             return i;
     return -1;
 }
@@ -281,9 +290,9 @@ void MatteScreen::mouseDown (const juce::MouseEvent& e)
     }
     if (n >= 0)
     {
-        if (e.mods.isAltDown())   // Alt-click: delete the node
+        if (e.mods.isAltDown())   // Alt-click: bypass / switch back on
         {
-            nodes[(size_t) n].enabled = false;
+            nodes[(size_t) n].enabled = ! nodes[(size_t) n].enabled;
             processor.setNodes (nodes);
             return;
         }
@@ -325,35 +334,103 @@ void MatteScreen::mouseUp (const juce::MouseEvent&)
 
 void MatteScreen::showNodeMenu (int index)
 {
-    juce::PopupMenu m;
+    juce::PopupMenu m, width;
     const auto& n = nodes[(size_t) index];
-    m.addSectionHeader (hzText (n.hz) + " Hz");
-    m.addItem (1, n.locked ? "Unlock (Relearn may replace it)" : "Lock (keep through Relearn)");
-    m.addItem (2, "Delete");
-    m.addItem (3, "Reset depth to learned value");
+    m.addSectionHeader (hzText (n.hz) + "Hz" + (n.enabled ? juce::String() : juce::String ("  (off)")));
+    m.addItem (1, n.enabled ? "Bypass" : "Switch on");
+    m.addItem (6, "Set frequency...");
+    const float widths[] = { 1.0f / 12.0f, 1.0f / 6.0f, 1.0f / 3.0f, 2.0f / 3.0f };
+    const char* widthNames[] = { "Narrow (1/12 oct)", "Medium (1/6 oct)", "Wide (1/3 oct)", "Very wide (2/3 oct)" };
+    for (int i = 0; i < 4; ++i)
+        width.addItem (10 + i, widthNames[i], true, std::abs (n.widthOct - widths[i]) < 0.01f);
+    m.addSubMenu ("Width", width);
+    m.addItem (2, n.locked ? "Unlock (Relearn may replace it)" : "Lock (keep through Relearn)");
+    m.addItem (3, "Reset depth to learned value", n.excessDb > 0.0f);
+    m.addSeparator();
+    m.addItem (4, "Delete");
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(),
                      [safe = juce::Component::SafePointer<MatteScreen> (this), index] (int r)
                      {
                          if (safe == nullptr || r == 0 || index >= (int) safe->nodes.size()) return;
                          auto& node = safe->nodes[(size_t) index];
-                         if (r == 1) node.locked = ! node.locked;
-                         if (r == 2) node.enabled = false;
+                         const float w[] = { 1.0f / 12.0f, 1.0f / 6.0f, 1.0f / 3.0f, 2.0f / 3.0f };
+                         if (r == 1) node.enabled = ! node.enabled;
+                         if (r == 2) node.locked = ! node.locked;
                          if (r == 3) node.cutDb = juce::jlimit (0.0f, 12.0f, rba::resonance::Analyzer::softCut (node.excessDb));
+                         if (r == 4) safe->nodes.erase (safe->nodes.begin() + index);
+                         if (r >= 10 && r < 14) node.widthOct = w[r - 10];
+                         if (r == 6) { safe->askFrequency (index); return; }
                          safe->processor.setNodes (safe->nodes);
                      });
+}
+
+void MatteScreen::askFrequency (int index)
+{
+    auto* w = new juce::AlertWindow ("Frequency", "Type the frequency in Hz (for example 3150 or 3.15k)", juce::MessageBoxIconType::NoIcon, this);
+    w->addTextEditor ("hz", juce::String (juce::roundToInt (nodes[(size_t) index].hz)));
+    w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->enterModalState (true, juce::ModalCallbackFunction::create (
+        [safe = juce::Component::SafePointer<MatteScreen> (this), w, index] (int r)
+        {
+            if (safe == nullptr || r != 1 || index >= (int) safe->nodes.size()) return;
+            auto text = w->getTextEditorContents ("hz").trim().toLowerCase().removeCharacters (" hz");
+            float hz = text.getFloatValue();
+            if (text.endsWithChar ('k')) hz *= 1000.0f;
+            if (hz < 20.0f || hz > 20000.0f) return;
+            safe->nodes[(size_t) index].hz = hz;
+            safe->processor.setNodes (safe->nodes);
+        }), true);
+}
+
+void MatteScreen::addNodeAt (juce::Point<float> p)
+{
+    if ((int) nodes.size() >= rba::resonance::LearnMap::maxNodes || ! plot.contains (p))
+        return;
+    rba::resonance::Node n;
+    n.hz = juce::jlimit (20.0f, 20000.0f, hzForX (p.x));
+    const float base = plot.getY() + 40.0f;
+    n.cutDb = juce::jlimit (1.0f, cutRange, (p.y - base) / (plot.getHeight() * 0.42f) * cutRange);
+    if (n.cutDb < 1.5f) n.cutDb = 3.0f;
+    n.excessDb = 0.0f;          // set by hand: no learned excess behind it
+    n.widthOct = 1.0f / 6.0f;
+    n.enabled = true;
+    n.locked = true;            // a node you placed survives Relearn
+    nodes.push_back (n);
+    processor.setNodes (nodes);
+}
+
+void MatteScreen::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (nodeAt (e.position) < 0 && handleAt (e.position) < 0)
+        addNodeAt (e.position);
+}
+
+void MatteScreen::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
+{
+    const int n = nodeAt (e.position);
+    if (n < 0) { juce::Component::mouseWheelMove (e, w); return; }
+    auto& node = nodes[(size_t) n];
+    node.widthOct = juce::jlimit (1.0f / 24.0f, 2.0f, node.widthOct * (w.deltaY > 0.0f ? 1.12f : 1.0f / 1.12f));
+    processor.setNodes (nodes);
+    repaint();
 }
 
 void MatteScreen::showScreenMenu()
 {
     juce::PopupMenu m;
-    bool anyDeleted = false;
-    for (auto& n : nodes) anyDeleted |= ! n.enabled;
-    m.addItem (1, "Restore deleted resonances", anyDeleted);
-    m.addItem (2, "Clear the learned map", ! nodes.empty());
+    bool anyOff = false;
+    for (auto& n : nodes) anyOff |= ! n.enabled;
+    const auto where = getMouseXYRelative().toFloat();
+    m.addItem (3, "Add a resonance here (" + hzText (hzForX (where.x)) + "Hz)",
+               (int) nodes.size() < rba::resonance::LearnMap::maxNodes && plot.contains (where));
+    m.addItem (1, "Switch all resonances on", anyOff);
+    m.addItem (2, "Clear the map", ! nodes.empty());
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(),
-                     [safe = juce::Component::SafePointer<MatteScreen> (this)] (int r)
+                     [safe = juce::Component::SafePointer<MatteScreen> (this), where] (int r)
                      {
                          if (safe == nullptr) return;
+                         if (r == 3) safe->addNodeAt (where);
                          if (r == 1) { for (auto& n : safe->nodes) n.enabled = true; safe->processor.setNodes (safe->nodes); }
                          if (r == 2) safe->processor.clearNodes();
                      });

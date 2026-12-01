@@ -15,7 +15,10 @@ Matte compares the spectrum with a smoothed outline of itself. Anything that ris
 
 - Learn: press it and play the track. Matte listens for the time you chose (10 s, 20 s or Whole Song), counting only the moments when there is sound, and maps the resonances it heard. Press it again to stop early.
 - Relearn: run Learn again, for example on the chorus. Locked resonances are kept.
-- The learned resonances appear on the screen as nodes. Drag a node sideways to move it, or up and down to change how much it is cut. Right-click a node to lock it, delete it or reset it. Alt-click deletes a node. Right-click the empty screen to restore deleted nodes or clear the whole map.
+- The resonances appear on the screen as nodes. Drag a node sideways to change its frequency, or up and down to change how much it is cut. The mouse wheel over a node changes its width. This works the same in Live, Natural and Linear.
+- Right-click a node to bypass it, type an exact frequency, pick a width, lock it, reset it or delete it. Alt-click bypasses a node (or switches it back on); a bypassed node turns grey with OFF.
+- Add your own: double-click an empty spot on the screen (or right-click > Add a resonance here) to place a cut by hand, up to 8 nodes in all. Nodes you place are locked, so Relearn keeps them.
+- Right-click the empty screen to switch all nodes back on or clear the whole map.
 - The map is saved with your session.
 
 ## Main controls

@@ -98,7 +98,8 @@ MatteView::MatteView (MatteProcessor& p)
     stereoSelect.setTooltip ("LINK: both sides together.\nMID-SIDE: the centre and the sides apart.\nSPLIT: left and right apart");
     depth.slider.setTooltip ("How deep Matte may cut, and how hard it works. 0 dB = nothing happens");
     screen.setTooltip ("Grey: input spectrum. Rose line: output. The glowing curve at the top is what Matte takes away right now.\n"
-                       "Learned resonances are nodes: drag them, right-click for options. Drag the edges to set the range");
+                       "Resonances are nodes: drag to move (frequency and depth), wheel for width, Alt-click to bypass, right-click for more.\n"
+                       "Double-click an empty spot to add a resonance by hand. Drag the edges to set the range");
     rangeLow.slider.setTooltip ("Lower edge of the range Matte works in");
     rangeHigh.slider.setTooltip ("Upper edge of the range Matte works in");
     tone.setTooltip ("Tone Protect: spare the voice's fundamental and its first harmonics");
@@ -346,7 +347,7 @@ void MatteView::paint (juce::Graphics& g)
     if (! update.isVisible())
     {
         g.setFont (Obsidian::medium (11.0f));
-        g.drawText (juce::String::fromUTF8 ("Double-click a knob: reset  \xc2\xb7  Shift-drag: fine  \xc2\xb7  Right-click a node: options"),
+        g.drawText (juce::String::fromUTF8 ("Double-click the graph: add a resonance  \xc2\xb7  Right-click a node: options  \xc2\xb7  Double-click a knob: reset"),
                     footer, juce::Justification::centredRight, false);
     }
 }
@@ -482,10 +483,9 @@ MatteEditor::MatteEditor (MatteProcessor& p)
                      MatteView::designWidth * 3, MatteView::designHeight * 3);
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio (aspect);
-    // Opens large (or at the size the user last chose), so knobs and text are easy to read.
-    // Raz 2026-12-01: Matte opens 25% smaller than the shared default. Key "Matte2" so a size saved
-    // by the first test build does not hide the new default.
-    openScale = rba::EditorSize::initialScale ("Matte2", MatteView::designWidth, MatteView::designHeight, 0.5f, 3.0f, p.wrapperType, 0.75f);
+    // Opening size follows the shared rule for all plug-ins (rba/EditorSize.h); the size the user last
+    // set always wins. Key "Matte2" so a size saved by the first test build does not hide the default.
+    openScale = rba::EditorSize::initialScale ("Matte2", MatteView::designWidth, MatteView::designHeight, 0.5f, 3.0f, p.wrapperType);
     rba::EditorSize::OnScreenCheck::attach (*this, "Matte2");
     setSize (juce::roundToInt (MatteView::designWidth * openScale), juce::roundToInt (MatteView::designHeight * openScale));
 

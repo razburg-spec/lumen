@@ -3,6 +3,7 @@
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include <rba/ProSlider.h>
+#include <rba/EditorSize.h>
 
 static int failures = 0;
 
@@ -194,6 +195,24 @@ int main()
         eds.clear(); findAll (*s.getParentComponent(), eds);
         if (eds.size() == 1) { eds[0]->setText ("50%", false); s.closeEntry (true); }
         check (near (prm->getValue(), 0.5f, 0.01f), "typed 50% = halfway");
+    }
+
+    std::cout << "Window size" << std::endl;
+    editor.reset();
+    {
+        auto f = rba::EditorSize::settingsFile();
+        f->removeValue ("PrismScale2"); f->saveIfNeeded();
+        std::unique_ptr<juce::AudioProcessorEditor> e1 (proc->createEditor());
+        const int w0 = e1->getWidth();
+        check (! rba::EditorSize::hasSavedSize ("Prism"), "opening alone saves nothing (" + juce::String (w0) + " px)");
+        e1->setSize (juce::roundToInt (PrismView::designWidth * 1.1f), juce::roundToInt (PrismView::designHeight * 1.1f));
+        e1.reset();
+        std::unique_ptr<juce::AudioProcessorEditor> e2 (proc->createEditor());
+        check (std::abs (e2->getWidth() - juce::roundToInt (PrismView::designWidth * 1.1f)) <= 2, "reopens at the size the user set");
+        e2->setSize (juce::roundToInt (PrismView::designWidth * 0.9f), juce::roundToInt (PrismView::designHeight * 0.9f));
+        e2.reset();
+        std::unique_ptr<juce::AudioProcessorEditor> e3 (proc->createEditor());
+        check (std::abs (e3->getWidth() - juce::roundToInt (PrismView::designWidth * 0.9f)) <= 2, "and again after a second resize");
     }
 
     std::cout << (failures == 0 ? "all passed" : juce::String (failures) + " failure(s)") << std::endl;

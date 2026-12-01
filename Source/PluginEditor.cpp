@@ -240,7 +240,9 @@ LumenEditor::LumenEditor (LumenProcessor& p)
         constrainer->setFixedAspectRatio (aspect);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
     openScale = rba::EditorSize::initialScale ("Lumen", LumenView::designWidth, LumenView::designHeight, 0.7f, 3.0f, p.wrapperType);
+   #if JUCE_WINDOWS   // Pro Tools on Windows only: on the Mac the opening size stays as in 1.1.0 / 0.1.8 / 0.5.1
     rba::EditorSize::OnScreenCheck::attach (*this, "Lumen");
+   #endif
     setSize (juce::roundToInt (LumenView::designWidth * openScale), juce::roundToInt (LumenView::designHeight * openScale));
 
     startTimerHz (30);

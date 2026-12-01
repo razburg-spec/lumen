@@ -77,13 +77,17 @@ An algorithmic reverb: six types of space, each available in five eras.
 
 - Mix: balance between dry and processed sound. With every engine off Lumen stays fully dry whatever Mix is set to.
 - Cross-Feed: sends the end of the chain back to its start, so the engines feed each other. Use small amounts for richer, longer tails.
-- Coloration: a global tone stage after everything else. Shine (right) adds bright 2nd and 3rd harmonics to the upper frequencies and a gentle presence lift. Dark (left) adds warm low-order harmonics to the low mids and softens the top. Neutral (centre) is an exact bypass. Double-click to return to Neutral.
+- Coloration: a global tone stage after everything else. Shine (right) adds bright 2nd and 3rd harmonics to the upper frequencies and a gentle presence lift. Dark (left) adds warm low-order harmonics to the low mids and softens the top. Neutral (centre) is an exact bypass. Cmd/Ctrl-click to return to Neutral.
 - Output: final output level.
 
 ## Working with controls
 
-- Drag up/down or left/right to turn a knob. Hold Cmd (Mac) or Ctrl (Windows) while dragging for fine control.
-- Double-click a knob to return it to its default value.
+- Drag up/down or left/right to turn a knob.
+- Shift-drag or Shift-scroll: fine control.
+- Cmd-click (Mac) or Ctrl-click (Windows): back to the default value.
+- Double-click: type an exact value, then Return (Esc cancels). Units are optional: 1k, 2.5 kHz, A4 (a note), 250 ms, 1.2 s, -3, 50% (halfway).
+- Scroll over a knob to turn it.
+- In Pro Tools the knobs follow Pro Tools' own keys instead: Option/Alt-click resets, Cmd-drag (Mac) or Ctrl-drag (Windows) is fine control.
 - Hover over a control to see a short description.
 - The window can be resized from the bottom-right corner. Everything scales and stays sharp.
 

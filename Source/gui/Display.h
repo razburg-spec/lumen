@@ -1,6 +1,7 @@
 #pragma once
 #include "Widgets.h"
 #include "../dsp/LevelScope.h"
+#include <juce_dsp/juce_dsp.h>
 
 // The large display: one time axis showing the dry hit, the delay taps, the shimmer
 // shimmer climb and the reverb envelope, each in its engine colour. Drawn from the current
@@ -23,13 +24,20 @@ public:
     // screen refresh; public so the screenshot tool can drive it without a display).
     void advanceLive (double seconds);
 
+    // What the live layer shows: a soft spectrum of the source and the wet signal (default),
+    // or their levels scrolling on the time axis.
+    enum class LiveStyle { spectrum, levels };
+    void setLiveStyle (LiveStyle s) { liveStyle = s; repaint(); }
+
 private:
     float get (const char* id) const { return state.getRawParameterValue (id)->load(); }
     float delaySeconds() const;
     juce::String delayReadout() const;
     float reverbLevelAt (float t) const;   // dB, without the level offset
     float windowSeconds() const;            // the time span shown, from the engine settings
-    void paintLive (juce::Graphics&, juce::Rectangle<float> plot, float window) const;
+    void paintLiveLevels (juce::Graphics&, juce::Rectangle<float> plot, float window) const;
+    void paintLiveSpectrum (juce::Graphics&, juce::Rectangle<float> plot) const;
+    bool updateSpectrum (double seconds);   // true while anything is visible
     void onScreenRefresh();
 
     APVTS& state;
@@ -44,6 +52,17 @@ private:
     double clock = -1.0, burst = 4.0, lastTickMs = 0.0, lastArrivalMs = 0.0;
     bool liveShown = false;
     juce::Rectangle<int> plotArea;
+    LiveStyle liveStyle = LiveStyle::spectrum;
+
+    // Live spectrum: the last fftSize samples of each signal, and a smoothed dB value per
+    // display point (log-spaced 20 Hz - 20 kHz).
+    static constexpr int fftOrder = 12, fftSize = 1 << fftOrder, numSpecPoints = 240;
+    juce::dsp::FFT fft { fftOrder };
+    juce::dsp::WindowingFunction<float> hann { (size_t) fftSize, juce::dsp::WindowingFunction<float>::hann, false };
+    std::vector<float> dryRing, wetRing, fftData, scratch;
+    int ringPos = 0;
+    std::array<float, numSpecPoints> drySpec {}, wetSpec {};
+
     juce::VBlankAttachment vblank { this, [this] { onScreenRefresh(); } };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Display)

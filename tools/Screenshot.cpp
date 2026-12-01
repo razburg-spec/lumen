@@ -1,7 +1,8 @@
 // Renders the Lumen interface to image files, for the website and for checking the layout.
 // Usage: LumenScreenshot <out-dir>
 // Writes lumen-main.jpg (shimmer + reverb on), lumen-advanced.jpg (every parameter shown), and
-// lumen-live.jpg / lumen-live-reverb.jpg (a drum loop played through, showing the live graph).
+// lumen-live.jpg / lumen-live-reverb.jpg (a drum loop played through, live spectrum) and
+// lumen-live-levels.jpg (the same with the live levels on the time axis).
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 
@@ -91,8 +92,9 @@ int main (int argc, char** argv)
     }
 
     // The live graph while audio plays: the full sound, then reverb alone.
-    for (const bool reverbOnly : { false, true })
+    for (const int shot : { 0, 1, 2 })
     {
+        const bool reverbOnly = shot > 0;
         std::unique_ptr<LumenProcessor> proc (dynamic_cast<LumenProcessor*> (createPluginFilter()));
         using namespace ParamID;
         if (! reverbOnly)
@@ -113,9 +115,11 @@ int main (int argc, char** argv)
         for (auto* c : view->getChildren())   // the activation prompt would cover the display
             if (dynamic_cast<rba::ActivationPanel*> (c) != nullptr)
                 c->setVisible (false);
-        if (reverbOnly) playDrums (*proc, view->getDisplay(), 1.7, 2.6);
-        else            playDrums (*proc, view->getDisplay(), 5.0, 7.5);
-        save (*editor, outDir.getChildFile (reverbOnly ? "lumen-live-reverb.jpg" : "lumen-live.jpg"));
+        if (shot == 2)
+            view->getDisplay().setLiveStyle (Display::LiveStyle::levels);
+        if (reverbOnly) playDrums (*proc, view->getDisplay(), shot == 1 ? 2.6 : 1.7, 2.6);
+        else            playDrums (*proc, view->getDisplay(), 7.5, 7.5);
+        save (*editor, outDir.getChildFile (shot == 0 ? "lumen-live.jpg" : shot == 1 ? "lumen-live-reverb.jpg" : "lumen-live-levels.jpg"));
         editor.reset();
     }
     return 0;

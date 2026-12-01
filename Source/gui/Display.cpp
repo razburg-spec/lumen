@@ -6,6 +6,8 @@
 namespace
 {
     constexpr float minDb = -60.0f, maxDb = 6.0f;
+    constexpr float specFloorDb = -90.0f, specTopDb = -24.0f;   // live spectrum range (after the tilt)
+    constexpr float specLowHz = 20.0f, specHighHz = 20000.0f;
 
     // Beats per delay division, in the order of the delayDivision choices.
     constexpr float divisionBeats[] = { 1.0f / 16.0f, 1.0f / 8.0f, 1.0f / 6.0f, 1.0f / 4.0f, 3.0f / 8.0f, 1.0f / 3.0f,
@@ -29,7 +31,14 @@ Display::Display (APVTS& s, LevelScope& scope) : state (s), levels (scope)
     lastValues.assign (watched.size(), std::numeric_limits<float>::quiet_NaN());
 
     history.assign ((size_t) (LevelScope::framesPerSecond * 25.0), LevelScope::Frame {});
+    dryRing.assign ((size_t) fftSize, 0.0f);
+    wetRing.assign ((size_t) fftSize, 0.0f);
+    fftData.assign ((size_t) fftSize * 2, 0.0f);
+    scratch.assign ((size_t) fftSize / 2 + 1, 0.0f);
+    drySpec.fill (specFloorDb);
+    wetSpec.fill (specFloorDb);
     levels.pull ([] (const LevelScope::Frame&) {});   // drop anything left from an earlier window
+    levels.pullSamples ([] (const LevelScope::Sample&) {});
     levels.setListening (true);
 }
 
@@ -76,8 +85,10 @@ void Display::advanceLive (double seconds)
     clock = juce::jmin (clock, (double) received);
 
     // Repaint only while something is (or was just) on screen.
+    const bool specShown = updateSpectrum (seconds);
     const auto spanFrames = (double) windowSeconds() * fps;
-    const bool shown = clock - (double) lastLoud < spanFrames + fps * 0.1;
+    const bool shown = liveStyle == LiveStyle::spectrum ? specShown
+                                                         : clock - (double) lastLoud < spanFrames + fps * 0.1;
     if (shown != liveShown)
         repaint();   // the legend follows too
     else if (shown && ! plotArea.isEmpty())
@@ -100,9 +111,136 @@ float Display::windowSeconds() const
     return juce::jmin (window, 24.0f);
 }
 
-void Display::paintLive (juce::Graphics& g, juce::Rectangle<float> plot, float window) const
+bool Display::updateSpectrum (double seconds)
 {
-    if (clock < 0.0 || ! liveShown)
+    const auto arrived = levels.pullSamples ([this] (const LevelScope::Sample& x)
+    {
+        dryRing[(size_t) ringPos] = x.dry;
+        wetRing[(size_t) ringPos] = x.wet;
+        ringPos = (ringPos + 1) % fftSize;
+    });
+    if (liveStyle != LiveStyle::spectrum)
+        return false;
+
+    const auto sr = levels.sampleRate();
+    const auto binHz = sr / fftSize;
+    const auto analyse = [&] (const std::vector<float>& ring, std::array<float, numSpecPoints>& spec)
+    {
+        std::array<float, numSpecPoints> target;
+        if (arrived > 0)
+        {
+            for (int i = 0; i < fftSize; ++i)
+                fftData[(size_t) i] = ring[(size_t) ((ringPos + i) % fftSize)];
+            std::fill (fftData.begin() + fftSize, fftData.end(), 0.0f);
+            hann.multiplyWithWindowingTable (fftData.data(), (size_t) fftSize);
+            fft.performFrequencyOnlyForwardTransform (fftData.data(), true);
+            for (size_t b = 0; b < scratch.size(); ++b)   // power, scaled so a full-scale sine reads 0 dB
+                scratch[b] = juce::square (fftData[b] * 4.0f / (float) fftSize);
+
+            for (int k = 0; k < numSpecPoints; ++k)
+            {
+                // A band a fraction of an octave wide around each point: smooth, like an ear hears it.
+                const auto pos = (float) k / (float) (numSpecPoints - 1);
+                const auto f = specLowHz * std::pow (specHighHz / specLowHz, pos);
+                const auto lo = f * 0.917f / (float) binHz, hi = f * 1.091f / (float) binHz;   // 1/4 octave
+                double power = 0.0;
+                if (hi - lo < 1.0f)
+                {
+                    const auto c = juce::jlimit (0.0f, (float) scratch.size() - 2.0f, f / (float) binHz);
+                    const auto i0 = (int) c;
+                    power = juce::jmap (c - (float) i0, scratch[(size_t) i0], scratch[(size_t) i0 + 1]);
+                }
+                else
+                {
+                    const auto b0 = juce::jlimit (0, (int) scratch.size() - 1, (int) std::ceil (lo));
+                    const auto b1 = juce::jlimit (b0, (int) scratch.size() - 1, (int) std::floor (hi));
+                    for (int b = b0; b <= b1; ++b) power += scratch[(size_t) b];
+                    power /= (double) (b1 - b0 + 1);
+                }
+                // +4.5 dB per octave around 1 kHz, so a full mix reads roughly flat.
+                target[(size_t) k] = (float) (10.0 * std::log10 (power + 1.0e-12)) + 4.5f * std::log2 (f / 1000.0f);
+            }
+        }
+        else
+            target.fill (specFloorDb);
+
+        // Rise quickly, settle slowly: the curve breathes with the music instead of flickering.
+        const auto rise = (float) juce::jmin (1.0, seconds * 18.0), fall = (float) juce::jmin (1.0, seconds * 3.5);
+        float peak = specFloorDb;
+        for (size_t k = 0; k < spec.size(); ++k)
+        {
+            const auto t = juce::jmax (specFloorDb, target[k]);
+            spec[k] += (t > spec[k] ? rise : fall) * (t - spec[k]);
+            peak = juce::jmax (peak, spec[k]);
+        }
+        return peak;
+    };
+    const auto peak = juce::jmax (analyse (dryRing, drySpec), analyse (wetRing, wetSpec));
+    return peak > specFloorDb + 12.0f;
+}
+
+void Display::paintLiveSpectrum (juce::Graphics& g, juce::Rectangle<float> plot) const
+{
+    const auto curve = [&] (const std::array<float, numSpecPoints>& spec)
+    {
+        // Light smoothing across frequency, then a curve through the midpoints.
+        std::array<float, numSpecPoints> sm;
+        for (int k = 0; k < numSpecPoints; ++k)
+        {
+            float sum = 0.0f, weight = 0.0f;
+            for (int d = -3; d <= 3; ++d)
+            {
+                const auto j = juce::jlimit (0, numSpecPoints - 1, k + d);
+                const auto w = 4.0f - (float) std::abs (d);
+                sum += spec[(size_t) j] * w;
+                weight += w;
+            }
+            sm[(size_t) k] = sum / weight;
+        }
+        juce::Path p;
+        juce::Point<float> prev;
+        for (int k = 0; k < numSpecPoints; ++k)
+        {
+            const auto x = plot.getX() + plot.getWidth() * (float) k / (float) (numSpecPoints - 1);
+            const auto y = juce::jmap (juce::jlimit (specFloorDb, specTopDb, sm[(size_t) k]), specFloorDb, specTopDb,
+                                       plot.getBottom() + 2.0f, plot.getY() + plot.getHeight() * 0.12f);
+            const juce::Point<float> pt { x, y };
+            if (k == 0) p.startNewSubPath (pt);
+            else        p.quadraticTo (prev, (prev + pt) * 0.5f);
+            prev = pt;
+        }
+        p.lineTo (prev);
+        return p;
+    };
+    const auto fillUnder = [&] (const juce::Path& line)
+    {
+        juce::Path fill (line);
+        fill.lineTo (plot.getRight(), plot.getBottom() + 4.0f);
+        fill.lineTo (plot.getX(), plot.getBottom() + 4.0f);
+        fill.closeSubPath();
+        return fill;
+    };
+
+    // Source: a faint grey haze with a hairline edge.
+    const auto dry = curve (drySpec);
+    g.setGradientFill (juce::ColourGradient (Theme::muted.withAlpha (0.10f), 0.0f, plot.getY(),
+                                             Theme::muted.withAlpha (0.0f), 0.0f, plot.getBottom(), false));
+    g.fillPath (fillUnder (dry));
+    g.setColour (Theme::muted.withAlpha (0.22f));
+    g.strokePath (dry, juce::PathStrokeType (1.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // Wet: a soft cyan glow, fading to nothing at the floor.
+    const auto wet = curve (wetSpec);
+    g.setGradientFill (juce::ColourGradient (Theme::reverb.withAlpha (0.16f), 0.0f, plot.getY(),
+                                             Theme::reverb.withAlpha (0.0f), 0.0f, plot.getBottom(), false));
+    g.fillPath (fillUnder (wet));
+    g.setColour (Theme::reverb.withAlpha (0.42f));
+    g.strokePath (wet, juce::PathStrokeType (1.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+}
+
+void Display::paintLiveLevels (juce::Graphics& g, juce::Rectangle<float> plot, float window) const
+{
+    if (clock < 0.0)
         return;
 
     const auto fps = LevelScope::framesPerSecond;
@@ -111,19 +249,12 @@ void Display::paintLive (juce::Graphics& g, juce::Rectangle<float> plot, float w
     const auto size = (juce::int64) history.size();
     const auto oldest = juce::jmax ((juce::int64) 0, received - size);
 
-    // Points sit on fixed frame buckets (about 1.5 px each), so the curve keeps its shape as it scrolls.
-    const auto bucket = (juce::int64) juce::jmax (1.0, std::floor (spanFrames / ((double) plot.getWidth() / 1.5)));
-    const auto first = (juce::int64) std::floor ((clock - spanFrames) / (double) bucket) - 2;
+    // Points sit on fixed frame buckets (about 2 px each), so the curve keeps its shape as it scrolls.
+    const auto bucket = (juce::int64) juce::jmax (1.0, std::floor (spanFrames / ((double) plot.getWidth() / 2.0)));
+    const auto first = (juce::int64) std::floor ((clock - spanFrames) / (double) bucket) - 4;
     const auto last = (juce::int64) std::floor (clock / (double) bucket);
 
-    const auto yFor = [&] (float db)
-    {
-        return juce::jmap (juce::jlimit (minDb - 2.0f, maxDb, db), minDb, maxDb, plot.getBottom(), plot.getY());
-    };
-
-    juce::Path dryLine, wetLine;
-    juce::Point<float> prevDry, prevWet;
-    bool started = false;
+    std::vector<juce::Point<float>> dryPts, wetPts;
     for (auto b = first; b <= last; ++b)
     {
         float dry = LevelScope::floorDb, wet = LevelScope::floorDb;
@@ -134,30 +265,30 @@ void Display::paintLive (juce::Graphics& g, juce::Rectangle<float> plot, float w
                 dry = juce::jmax (dry, f.dryDb);
                 wet = juce::jmax (wet, f.wetDb);
             }
-
         const auto centre = (double) (b * bucket) + (double) bucket * 0.5;
         const auto x = (float) ((double) plot.getRight() - (clock - centre) * pxPerFrame);
-        const juce::Point<float> d { x, yFor (dry) }, w { x, yFor (wet) };
-        if (! started)
-        {
-            dryLine.startNewSubPath (d);
-            wetLine.startNewSubPath (w);
-            started = true;
-        }
-        else
-        {
-            // Through the midpoints: a smooth curve with no corners.
-            dryLine.quadraticTo (prevDry, (prevDry + d) * 0.5f);
-            wetLine.quadraticTo (prevWet, (prevWet + w) * 0.5f);
-        }
-        prevDry = d;
-        prevWet = w;
+        dryPts.push_back ({ x, juce::jlimit (minDb - 2.0f, maxDb, dry) });
+        wetPts.push_back ({ x, juce::jlimit (minDb - 2.0f, maxDb, wet) });
     }
-    if (! started)
-        return;
-    dryLine.lineTo (prevDry);
-    wetLine.lineTo (prevWet);
 
+    const auto curve = [&] (const std::vector<juce::Point<float>>& pts)
+    {
+        // Smoothed over neighbouring buckets (fixed in time, so it does not shimmer as it scrolls).
+        juce::Path p;
+        juce::Point<float> prev;
+        const auto n = (int) pts.size();
+        for (int k = 2; k < n - 2; ++k)
+        {
+            const auto db = (pts[(size_t) k - 2].y + 4.0f * pts[(size_t) k - 1].y + 6.0f * pts[(size_t) k].y
+                             + 4.0f * pts[(size_t) k + 1].y + pts[(size_t) k + 2].y) / 16.0f;
+            const juce::Point<float> pt { pts[(size_t) k].x, juce::jmap (db, minDb, maxDb, plot.getBottom(), plot.getY()) };
+            if (k == 2) p.startNewSubPath (pt);
+            else        p.quadraticTo (prev, (prev + pt) * 0.5f);
+            prev = pt;
+        }
+        if (n > 4) p.lineTo (prev);
+        return p;
+    };
     const auto fillUnder = [&] (const juce::Path& line)
     {
         juce::Path fill (line);
@@ -168,22 +299,21 @@ void Display::paintLive (juce::Graphics& g, juce::Rectangle<float> plot, float w
         return fill;
     };
 
-    // Source: a quiet white veil, so the wet bus reads on top of it.
-    g.setGradientFill (juce::ColourGradient (Theme::text.withAlpha (0.10f), 0.0f, plot.getY(),
-                                             Theme::text.withAlpha (0.015f), 0.0f, plot.getBottom(), false));
-    g.fillPath (fillUnder (dryLine));
-    g.setColour (Theme::text.withAlpha (0.32f));
-    g.strokePath (dryLine, juce::PathStrokeType (1.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    const auto dryLine = curve (dryPts), wetLine = curve (wetPts);
+    if (dryLine.isEmpty())
+        return;
 
-    // Wet: the engines' colour, brighter, with a soft glow.
-    const auto wetColour = Theme::reverb.interpolatedWith (Theme::text, 0.15f);
-    g.setGradientFill (juce::ColourGradient (wetColour.withAlpha (0.24f), 0.0f, plot.getY(),
-                                             wetColour.withAlpha (0.02f), 0.0f, plot.getBottom(), false));
+    g.setGradientFill (juce::ColourGradient (Theme::muted.withAlpha (0.09f), 0.0f, plot.getY(),
+                                             Theme::muted.withAlpha (0.0f), 0.0f, plot.getBottom(), false));
+    g.fillPath (fillUnder (dryLine));
+    g.setColour (Theme::muted.withAlpha (0.20f));
+    g.strokePath (dryLine, juce::PathStrokeType (1.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    g.setGradientFill (juce::ColourGradient (Theme::reverb.withAlpha (0.15f), 0.0f, plot.getY(),
+                                             Theme::reverb.withAlpha (0.0f), 0.0f, plot.getBottom(), false));
     g.fillPath (fillUnder (wetLine));
-    g.setColour (wetColour.withAlpha (0.16f));
-    g.strokePath (wetLine, juce::PathStrokeType (4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (wetColour.withAlpha (0.75f));
-    g.strokePath (wetLine, juce::PathStrokeType (1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (Theme::reverb.withAlpha (0.40f));
+    g.strokePath (wetLine, juce::PathStrokeType (1.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 void Display::poll()
@@ -274,7 +404,7 @@ void Display::paint (juce::Graphics& g)
         g.fillRect (legend.removeFromLeft (1.0f).withSizeKeepingCentre (1.0f, 10.0f));
         legend.removeFromLeft (16.0f);
         const std::pair<const char*, juce::Colour> live[] = {
-            { "SOURCE", Theme::text.withAlpha (0.6f) }, { "WET", Theme::reverb.interpolatedWith (Theme::text, 0.15f) }
+            { "SOURCE", Theme::muted.withAlpha (0.7f) }, { "WET", Theme::reverb.withAlpha (0.8f) }
         };
         for (auto& [name, colour] : live)
         {
@@ -347,7 +477,11 @@ void Display::paint (juce::Graphics& g)
     g.reduceClipRegion (plot.expanded (0.0f, 6.0f).toNearestInt());
 
     // Live source / wet graph, behind the drawn curves.
-    paintLive (g, plot, window);
+    if (liveShown)
+    {
+        if (liveStyle == LiveStyle::spectrum) paintLiveSpectrum (g, plot);
+        else                                  paintLiveLevels (g, plot, window);
+    }
 
     // Reverb envelope.
     if (isRevOn)

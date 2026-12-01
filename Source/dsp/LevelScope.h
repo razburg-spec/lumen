@@ -15,9 +15,11 @@ public:
     static constexpr float floorDb = -90.0f;
 
     struct Frame { float dryDb = floorDb, wetDb = floorDb; };
+    struct Sample { float dry = 0.0f, wet = 0.0f; };   // mono sums, for the live spectrum
 
     void prepare (double sampleRate)
     {
+        rate.store (sampleRate);
         hop = juce::jmax (1, (int) std::lround (sampleRate / framesPerSecond));
         counter = 0;
         dryEnv = wetEnv = 0.0f;
@@ -32,6 +34,24 @@ public:
     {
         if (! listening.load (std::memory_order_relaxed))
             return;
+
+        {
+            const auto scope = sampleFifo.write (juce::jmin (numSamples, sampleFifo.getFreeSpace()));
+            const auto norm = 1.0f / (float) juce::jmax (1, numChannels);
+            auto put = [&] (int dest, int src)
+            {
+                Sample x;
+                for (int ch = 0; ch < numChannels; ++ch)
+                {
+                    x.dry += dry[ch][src];
+                    if (wet != nullptr) x.wet += wet[ch][src];
+                }
+                x.dry *= norm; x.wet *= norm;
+                samples[(size_t) dest] = x;
+            };
+            for (int i = 0; i < scope.blockSize1; ++i) put (scope.startIndex1 + i, i);
+            for (int i = 0; i < scope.blockSize2; ++i) put (scope.startIndex2 + i, scope.blockSize1 + i);
+        }
 
         for (int i = 0; i < numSamples; ++i)
         {
@@ -67,6 +87,17 @@ public:
         return scope.blockSize1 + scope.blockSize2;
     }
 
+    template <typename Fn>
+    int pullSamples (Fn&& onSample)
+    {
+        const auto scope = sampleFifo.read (sampleFifo.getNumReady());
+        for (int i = 0; i < scope.blockSize1; ++i) onSample (samples[(size_t) (scope.startIndex1 + i)]);
+        for (int i = 0; i < scope.blockSize2; ++i) onSample (samples[(size_t) (scope.startIndex2 + i)]);
+        return scope.blockSize1 + scope.blockSize2;
+    }
+
+    double sampleRate() const { return rate.load(); }
+
 private:
     // Mean square to dB, scaled so a full-scale sine reads 0 dB like a peak meter.
     static float toDb (float meanSquare) { return meanSquare > 1.0e-9f ? 10.0f * std::log10 (2.0f * meanSquare) : floorDb; }
@@ -74,6 +105,10 @@ private:
     static constexpr int capacity = 4096;   // ~17 s of frames
     juce::AbstractFifo fifo { capacity };
     std::array<Frame, (size_t) capacity> frames {};
+    static constexpr int sampleCapacity = 32768;   // ~0.7 s at 48 kHz
+    juce::AbstractFifo sampleFifo { sampleCapacity };
+    std::array<Sample, (size_t) sampleCapacity> samples {};
+    std::atomic<double> rate { 48000.0 };
     std::atomic<bool> listening { false };
     int hop = 200, counter = 0;
     float dryEnv = 0.0f, wetEnv = 0.0f, attack = 0.5f, release = 0.01f;

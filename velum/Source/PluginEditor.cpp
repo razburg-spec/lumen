@@ -521,7 +521,7 @@ void VelumView::resized()
     const int top = plateArea.getY();
 
     badgeArea  = { getWidth() / 2 - 200, top + 8, 400, 18 };
-    headerArea = { x0, top + 30, 470, 60 };
+    headerArea = { x0, top + 26, 470, 60 };
 
     screenPocket = { x0, top + 102, 800, 330 };
     bandPocket   = { x0, screenPocket.getBottom() + 14, 800, 140 };

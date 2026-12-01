@@ -331,17 +331,19 @@ namespace Obsidian
         const float nameW = juce::GlyphArrangement::getStringWidth (nameFont, product) + 8.0f;
         auto nameArea = row.removeFromLeft (nameW).withTrimmedBottom (row.getHeight() * 0.36f);
         g.drawText (product, nameArea, juce::Justification::bottomLeft, false);
-        g.setColour (Colours::accent);
-        const float descW = juce::GlyphArrangement::getStringWidth (semi (12.0f).withExtraKerningFactor (0.24f), descriptor.toUpperCase()) + 12.0f;
-        drawTracked (g, descriptor.toUpperCase(), juce::Rectangle<float> (nameArea.getRight() + 10.0f, nameArea.getY(), juce::jmax (220.0f, descW), nameArea.getHeight() - 5.0f),
-                     semi (12.0f), 0.24f, juce::Justification::bottomLeft);
+        // Descriptor in the same white as the name, a step smaller.
+        g.setColour (Colours::text);
+        const auto descFont = medium (16.0f);
+        const float descW = juce::GlyphArrangement::getStringWidth (descFont.withExtraKerningFactor (0.24f), descriptor.toUpperCase()) + 12.0f;
+        drawTracked (g, descriptor.toUpperCase(), juce::Rectangle<float> (nameArea.getRight() + 12.0f, nameArea.getY(), juce::jmax (260.0f, descW), nameArea.getHeight() - 5.0f),
+                     descFont, 0.24f, juce::Justification::bottomLeft);
 
         // Brand: mark + RAZ BURG AUDIOCRAFTS under the name.
-        auto brand = juce::Rectangle<float> (area.getX() + 1.0f, nameArea.getBottom() + 6.0f, 320.0f, 18.0f);
-        brandMark (g, brand.removeFromLeft (18.0f));
-        brand.removeFromLeft (8.0f);
-        g.setColour (Colours::muted);
-        drawTracked (g, "RAZ BURG AUDIOCRAFTS", brand, semi (10.5f), 0.26f, juce::Justification::centredLeft);
+        auto brand = juce::Rectangle<float> (area.getX() + 1.0f, nameArea.getBottom() + 6.0f, 420.0f, 26.0f);
+        brandMark (g, brand.removeFromLeft (26.0f));
+        brand.removeFromLeft (10.0f);
+        g.setColour (Colours::text.withAlpha (0.78f));
+        drawTracked (g, "RAZ BURG AUDIOCRAFTS", brand, semi (14.0f), 0.26f, juce::Justification::centredLeft);
     }
 
     void paintSeriesBadge (juce::Graphics& g, juce::Rectangle<float> area)

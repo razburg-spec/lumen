@@ -57,14 +57,15 @@ namespace rba::EditorSize
     // The scale to open with: the size the user last chose, or a large default (about 70% of the
     // main screen's width, never more than 80% of its height, and at least the design size when
     // that fits). On a 4K screen at 100% this opens a 1260 px design at about 2.1x.
+    // defaultFactor scales only the default (e.g. 0.75 opens 25% smaller); a size the user chose is kept as is.
     inline float initialScale (const juce::String& key, int designW, int designH, float minScale, float maxScale,
-                               juce::AudioProcessor::WrapperType wrapper)
+                               juce::AudioProcessor::WrapperType wrapper, float defaultFactor = 1.0f)
     {
         formatSuffix() = wrapper == juce::AudioProcessor::wrapperType_AAX ? "AAX" : "";
         const bool physical = unitsArePhysicalPixels (wrapper);
         const float whole = fitScale (designW, designH, 1.0f, 0.95f, physical);   // never larger than the screen
         float s = fitScale (designW, designH, 0.70f, 0.80f, physical);
-        s = juce::jmax (s, juce::jmin (1.0f, whole));
+        s = juce::jmax (s, juce::jmin (1.0f, whole)) * defaultFactor;
         if (auto f = settingsFile())
             if (f->containsKey (key + formatSuffix() + "Scale"))
                 s = (float) f->getDoubleValue (key + formatSuffix() + "Scale", s);

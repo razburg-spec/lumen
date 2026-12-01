@@ -621,6 +621,10 @@ juce::String VelumView::layoutJson() const
 }
 
 //==============================================================================
+// Settings key for the remembered window size ("Velum2": the default became 25% smaller in 0.1.0,
+// so sizes saved by earlier test builds are not reused).
+static const char* const sizeKey = "Velum2";
+
 VelumEditor::VelumEditor (VelumProcessor& p)
     : AudioProcessorEditor (p), view (p)
 {
@@ -635,8 +639,8 @@ VelumEditor::VelumEditor (VelumProcessor& p)
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio (aspect);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
-    openScale = rba::EditorSize::initialScale ("Velum", VelumView::designWidth, VelumView::designHeight, 0.5f, 3.0f, p.wrapperType);
-    rba::EditorSize::OnScreenCheck::attach (*this, "Velum");
+    openScale = rba::EditorSize::initialScale (sizeKey, VelumView::designWidth, VelumView::designHeight, 0.5f, 3.0f, p.wrapperType, 0.75f);
+    rba::EditorSize::OnScreenCheck::attach (*this, sizeKey);
     setSize (juce::roundToInt (VelumView::designWidth * openScale), juce::roundToInt (VelumView::designHeight * openScale));
 
     startTimerHz (30);
@@ -646,7 +650,7 @@ VelumEditor::~VelumEditor()
 {
     const float s = (float) getWidth() / (float) VelumView::designWidth;
     if (std::abs (s - openScale) > 0.01f)
-        rba::EditorSize::rememberScale ("Velum", s);
+        rba::EditorSize::rememberScale (sizeKey, s);
     view.setLookAndFeel (nullptr);
 }
 
@@ -655,5 +659,5 @@ void VelumEditor::resized()
     const auto scale = (float) getWidth() / (float) VelumView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
     if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
-        rba::EditorSize::rememberScaleSoon ("Velum", scale);
+        rba::EditorSize::rememberScaleSoon (sizeKey, scale);
 }

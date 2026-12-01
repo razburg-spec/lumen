@@ -50,7 +50,7 @@ void RazorCompact::paint (juce::Graphics& g)
     auto s = nameSection.toFloat().reduced (14.0f, 10.0f);
     g.setColour (Theme::legend);
     g.setFont (Theme::font (18.0f, true).withExtraKerningFactor (0.28f));
-    g.drawText ("RAZOR", s.removeFromTop (22.0f), juce::Justification::centredLeft, false);
+    g.drawText ("SHEAR", s.removeFromTop (22.0f), juce::Justification::centredLeft, false);
     g.setColour (Theme::scale);
     g.setFont (Theme::caps (8.0f, 0.2f));
     g.drawText ("OVERSAMPLED CLIPPER", s.removeFromTop (12.0f), juce::Justification::centredLeft, false);

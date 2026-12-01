@@ -1,5 +1,5 @@
 #!/bin/bash
-# Signs, packages and notarizes a plugin (Lumen by default; PLUGIN=Chroma, Prism, Gravity, Vertex, Razor or "Pro Partner Rack") for macOS.
+# Signs, packages and notarizes a plugin (Lumen by default; PLUGIN=Chroma, Prism, Gravity, Vertex, Shear or "Pro Partner Rack") for macOS.
 #
 #   PLUGIN=Lumen \
 #   DEV_ID_APP="Developer ID Application: Name (TEAMID)" \

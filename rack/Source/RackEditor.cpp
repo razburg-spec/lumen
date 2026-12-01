@@ -25,7 +25,7 @@ namespace
     {
         if (key == "gravity") return { "GRAVITY", "BUS COMPRESSOR" };
         if (key == "vertex")  return { "VERTEX", "TRUE-PEAK LIMITER" };
-        if (key == "razor")   return { "RAZOR", "CLIPPER" };
+        if (key == "razor")   return { "SHEAR", "CLIPPER" };   // key stays "razor": parameter IDs and saved racks
         return { "UNIT", "" };
     }
 
@@ -346,26 +346,32 @@ void RackEditor::changeListenerCallback (juce::ChangeBroadcaster*)
 
 void RackEditor::applyHeight()
 {
+    // Everything here is the rack sizing itself, never a size the user chose: setResizeLimits()
+    // alone already resizes the window (to the minimum, while it is still empty), and that must
+    // neither change the scale the rack wants nor be saved as the user's size.
+    const juce::ScopedValueSetter<bool> automatic (autoSizing, true);
     const int h = view.getDesignHeight();
     setResizeLimits (RackView::designWidth * 5 / 10, h * 5 / 10, RackView::designWidth * 3, h * 3);
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio ((double) RackView::designWidth / (double) h);
-    // Opening another unit makes the rack taller: keep it on the screen (smaller for now; the
-    // user can still make it larger by hand).
+    // Opening another unit makes the rack taller: keep it on the screen (the user can still make it
+    // larger by hand; the wanted scale comes back when the rack is shorter again).
     float s = scale;
     if (const int maxH = rba::EditorSize::OnScreenCheck::maxFittingHeight (*this); maxH > 0 && h * s > (float) maxH)
         s = juce::jmax (0.5f, (float) maxH / (float) h);
-    const juce::ScopedValueSetter<bool> automatic (autoSizing, true);
     setSize (juce::roundToInt (RackView::designWidth * s), juce::roundToInt (h * s));
     resized();
 }
 
 void RackEditor::resized()
 {
-    if (getWidth() > 0)
-        scale = (float) getWidth() / (float) RackView::designWidth;
-    view.setTransform (juce::AffineTransform::scale (scale));
-    // Remember a size the user picked as soon as they pick it (some hosts keep the window alive when closed).
-    if (! autoSizing && scale > 0.0f && std::abs (scale - openScale) > 0.01f)
+    const float current = getWidth() > 0 ? (float) getWidth() / (float) RackView::designWidth : scale;
+    view.setTransform (juce::AffineTransform::scale (current));
+    if (autoSizing)
+        return;
+    // The user (or the on-screen check) resized the window: that is the wanted scale from now on,
+    // remembered straight away (some hosts keep the window alive when closed).
+    scale = current;
+    if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
         rba::EditorSize::rememberScaleSoon ("ProPartnerRack", scale);
 }

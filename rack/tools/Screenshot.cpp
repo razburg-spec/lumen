@@ -214,6 +214,26 @@ int main (int argc, char** argv)
         proc->layoutChanged.sendSynchronousChangeMessage();
         shoot ("rack-open-" + proc->getUnit (u).getKey());
     }
+    if (std::getenv ("RACK_PERSIST_TEST") != nullptr)
+    {
+        // Open, resize, close, reopen: the size must come back (and the first opening must be the
+        // computed default, not the minimum).
+        editor.reset();
+        auto open = [&] { std::unique_ptr<juce::AudioProcessorEditor> e (proc->createEditor()); return e; };
+        auto e1 = open();
+        std::printf ("first open %dx%d (scale %.3f)\n", e1->getWidth(), e1->getHeight(), e1->getWidth() / (float) RackView::designWidth);
+        const int firstW = e1->getWidth();
+        e1->setSize (juce::roundToInt (firstW * 0.85f), juce::roundToInt (e1->getHeight() * 0.85f));
+        const int chosenW = e1->getWidth();
+        std::printf ("user resized to %dx%d\n", e1->getWidth(), e1->getHeight());
+        e1.reset();
+        auto e2 = open();
+        std::printf ("reopened %dx%d\n", e2->getWidth(), e2->getHeight());
+        const bool ok = firstW > RackView::designWidth * 6 / 10 && std::abs (e2->getWidth() - chosenW) <= 2;
+        std::printf ("persist test: %s\n", ok ? "OK" : "FAILED");
+        e2.reset();
+        return ok ? 0 : 1;
+    }
     if (std::getenv ("RACK_BUTTON_TEST") != nullptr)
     {
         // Host-like checks of the Razor On buttons inside the rack, with a real message loop.

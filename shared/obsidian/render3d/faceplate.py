@@ -64,9 +64,9 @@ for k in ("bands", "side", "main"):
 # Shallow tracks under the mode selector, Learn and phase selector.
 for k in ("modeSelect", "learn"):
     x, y, w, h = rel(L["parts"][k])
-    cut = prism("cut_" + k, rounded_rect(x, y, w, h, h / 2), -3 * PX, 0.5)
+    cut = prism("cut_" + k, rounded_rect(x - 3, y - 3, w + 6, h + 6, 7), -3 * PX, 0.5)
     boolean_diff(plate, cut)
-    prism("floor_" + k, rounded_rect(x - 1, y - 1, w + 2, h + 2, h / 2), -6 * PX, -3 * PX + 0.0004, pocket_m)
+    prism("floor_" + k, rounded_rect(x - 4, y - 4, w + 8, h + 8, 7), -6 * PX, -3 * PX + 0.0004, pocket_m)
 
 # Knob wells for the fixed knobs (the knobs themselves are sprites with their own shadow).
 for name, r in L["wells"].items():

@@ -11,7 +11,7 @@ namespace Obsidian
     {
     public:
         explicit Analyzer (int fftOrder = 13)
-            : order (fftOrder), size (1 << fftOrder), fft (fftOrder),
+            : size (1 << fftOrder), fft (fftOrder),
               window ((size_t) size), data ((size_t) size * 2)
         {
             // Blackman-Harris: low side lobes, so quiet bands next to loud ones stay readable.
@@ -99,7 +99,7 @@ namespace Obsidian
         }
 
     private:
-        int order, size;
+        int size;
         juce::dsp::FFT fft;
         std::vector<float> window, data, freqs, levels;
         float norm = 1.0f, lo = 20.0f, hi = 20000.0f, smoothOct = 1.0f / 12.0f;

@@ -15,6 +15,11 @@ namespace
         rba::ActivationStyle s { Theme::bg, Theme::surface, Theme::raised, Theme::line, Theme::text, Theme::muted, Theme::faint,
                                  Theme::accent, Theme::brandTop, Theme::brandBottom, Theme::brandCyan, Theme::warning, {} };
         s.drawLogo = [] (juce::Graphics& g, juce::Rectangle<float> area) { Obsidian::brandMark (g, area); };
+        // The series' rectangular 3D keys, also for Activate and the activation screen.
+        s.paintButtonBody = [] (juce::Graphics& g, juce::Rectangle<float> r, bool highlighted, bool down, bool lit, juce::Colour)
+        {
+            return Obsidian::paintKey (g, r, highlighted, down, lit);
+        };
         return s;
     }
 

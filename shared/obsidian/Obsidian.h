@@ -76,7 +76,12 @@ namespace Obsidian
         std::unique_ptr<APVTS::SliderAttachment> attachment;
     };
 
-    // Glass pill button with a rose ring and text when on.
+    // A rectangular, raised 3D key (the series' button shape): drop shadow, dark base, bevelled cap,
+    // top-edge highlight; pressed keys sink, lit keys glow rose. Returns the cap face (for text).
+    juce::Rectangle<float> paintKey (juce::Graphics&, juce::Rectangle<float> bounds, bool highlighted, bool down, bool lit,
+                                     bool enabled = true, float radius = 5.0f);
+
+    // Rectangular 3D key button with a rose ring and text when on.
     class Pill : public juce::Button
     {
     public:
@@ -94,12 +99,14 @@ namespace Obsidian
         Segments (APVTS&, const juce::String& paramId, juce::StringArray labels);
         void paint (juce::Graphics&) override;
         void mouseDown (const juce::MouseEvent&) override;
+        void mouseMove (const juce::MouseEvent&) override;
+        void mouseExit (const juce::MouseEvent&) override { hover = -1; repaint(); }
         int selected() const { return current; }
         std::function<void (int)> onChange;
 
     private:
         juce::StringArray labels;
-        int current = 0;
+        int current = 0, hover = -1;
         juce::ParameterAttachment attachment;
     };
 

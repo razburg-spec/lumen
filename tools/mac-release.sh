@@ -1,5 +1,5 @@
 #!/bin/bash
-# Signs, packages and notarizes a plugin (Lumen by default, PLUGIN=Chroma or PLUGIN=Prism) for macOS.
+# Signs, packages and notarizes a plugin (Lumen by default; PLUGIN=Chroma, Prism, Gravity, Vertex, Razor or "Pro Partner Rack") for macOS.
 #
 #   PLUGIN=Lumen \
 #   DEV_ID_APP="Developer ID Application: Name (TEAMID)" \
@@ -27,7 +27,9 @@ mkdir -p "$WORK/vst3" "$WORK/au"
 cp -R "$ART/VST3/$PLUGIN.vst3" "$WORK/vst3/"; sign "$WORK/vst3/$PLUGIN.vst3"
 cp -R "$ART/AU/$PLUGIN.component" "$WORK/au/"; sign "$WORK/au/$PLUGIN.component"
 
-ID=com.razburgaudiocrafts.$(echo "$PLUGIN" | tr "[:upper:]" "[:lower:]")
+# Bundle id and file names without spaces ("Pro Partner Rack" -> propartnerrack, Pro-Partner-Rack).
+ID=com.razburgaudiocrafts.$(echo "$PLUGIN" | tr -d " " | tr "[:upper:]" "[:lower:]")
+FILE_NAME=$(echo "$PLUGIN" | tr " " "-")
 # Each component pkg gets a postinstall that sets the installed bundle's modification time to now:
 # Pro Tools (AAXPlugInCache) and Logic (AU cache) key their caches on it, so an update is rescanned.
 scripts() {  # scripts <dir> <installed bundle path>
@@ -68,7 +70,7 @@ cat > "$WORK/dist.xml" <<XML
 </installer-gui-script>
 XML
 
-PKG="$OUT/$PLUGIN-$VERSION-mac.pkg"
+PKG="$OUT/$FILE_NAME-$VERSION-mac.pkg"
 productbuild --distribution "$WORK/dist.xml" --package-path "$WORK" "$WORK/unsigned.pkg"
 productsign --timestamp --sign "$DEV_ID_INSTALLER" "$WORK/unsigned.pkg" "$PKG"
 xcrun notarytool submit "$PKG" --keychain-profile "$NOTARY_PROFILE" --wait

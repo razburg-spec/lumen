@@ -23,7 +23,7 @@ namespace
 //==============================================================================
 LumenView::LumenView (LumenProcessor& p)
     : processor (p),
-      display (p.apvts),
+      display (p.apvts, p.levels),
       delay (p.apvts), shimmer (p.apvts), reverb (p.apvts), master (p.apvts),
       routing (*p.apvts.getParameter (ParamID::routing), { "Serial", "Parallel", juce::String::fromUTF8 ("Reverb \xe2\x80\xba Delay") }, Theme::brandBlue),
       licence (*p.licence),

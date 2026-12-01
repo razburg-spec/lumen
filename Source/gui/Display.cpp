@@ -21,12 +21,169 @@ namespace
     }
 }
 
-Display::Display (APVTS& s) : state (s)
+Display::Display (APVTS& s, LevelScope& scope) : state (s), levels (scope)
 {
     for (auto* p : state.processor.getParameters())
         if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (p))
             watched.push_back (state.getRawParameterValue (ranged->paramID));
     lastValues.assign (watched.size(), std::numeric_limits<float>::quiet_NaN());
+
+    history.assign ((size_t) (LevelScope::framesPerSecond * 25.0), LevelScope::Frame {});
+    levels.pull ([] (const LevelScope::Frame&) {});   // drop anything left from an earlier window
+    levels.setListening (true);
+}
+
+Display::~Display()
+{
+    levels.setListening (false);
+}
+
+void Display::onScreenRefresh()
+{
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const auto seconds = lastTickMs > 0.0 ? (now - lastTickMs) / 1000.0 : 0.0;
+    lastTickMs = now;
+    advanceLive (juce::jlimit (0.0, 0.1, seconds));
+}
+
+void Display::advanceLive (double seconds)
+{
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    const auto size = (juce::int64) history.size();
+    const auto arrived = levels.pull ([this, size] (const LevelScope::Frame& f)
+    {
+        history[(size_t) (received % size)] = f;
+        if (juce::jmax (f.dryDb, f.wetDb) > minDb)
+            lastLoud = received;
+        ++received;
+    });
+
+    // The display runs a few frames behind the newest one, enough to hide how the host hands
+    // audio over in blocks, and glides at the real frame rate so the scroll never stutters.
+    if (arrived > 0)
+    {
+        lastArrivalMs = now;
+        burst = juce::jmax ((double) arrived, burst * 0.995);
+    }
+    const auto fps = LevelScope::framesPerSecond;
+    const auto target = (double) received - (burst + 2.0);
+    const bool flowing = now - lastArrivalMs < 150.0;
+
+    if (clock < 0.0 || std::abs (target - clock) > fps * 0.5)
+        clock = target;
+    else if (flowing)
+        clock += seconds * fps + (target - clock) * juce::jmin (1.0, seconds * 3.0);
+    clock = juce::jmin (clock, (double) received);
+
+    // Repaint only while something is (or was just) on screen.
+    const auto spanFrames = (double) windowSeconds() * fps;
+    const bool shown = clock - (double) lastLoud < spanFrames + fps * 0.1;
+    if (shown != liveShown)
+        repaint();   // the legend follows too
+    else if (shown && ! plotArea.isEmpty())
+        repaint (plotArea);
+    liveShown = shown;
+}
+
+float Display::windowSeconds() const
+{
+    using namespace ParamID;
+    const bool isDelayOn = get (ParamID::delayOn) > 0.5f;
+    const bool isShimOn = get (ParamID::shimOn) > 0.5f;
+    const bool isRevOn = get (ParamID::revOn) > 0.5f;
+    float window = 1.0f;
+    if (isRevOn)   window = juce::jmax (window, get (revPreDelay) / 1000.0f + get (revDecay) * 1.05f);
+    if (isDelayOn) window = juce::jmax (window, delaySeconds() * 7.5f);
+    if (isShimOn)  window = juce::jmax (window, get (shimDecay) * 1.05f);
+    // With every engine off the live graph still shows the source, over a few seconds.
+    if (! (isDelayOn || isShimOn || isRevOn)) window = 4.0f;
+    return juce::jmin (window, 24.0f);
+}
+
+void Display::paintLive (juce::Graphics& g, juce::Rectangle<float> plot, float window) const
+{
+    if (clock < 0.0 || ! liveShown)
+        return;
+
+    const auto fps = LevelScope::framesPerSecond;
+    const auto spanFrames = (double) window * fps;
+    const auto pxPerFrame = (double) plot.getWidth() / spanFrames;
+    const auto size = (juce::int64) history.size();
+    const auto oldest = juce::jmax ((juce::int64) 0, received - size);
+
+    // Points sit on fixed frame buckets (about 1.5 px each), so the curve keeps its shape as it scrolls.
+    const auto bucket = (juce::int64) juce::jmax (1.0, std::floor (spanFrames / ((double) plot.getWidth() / 1.5)));
+    const auto first = (juce::int64) std::floor ((clock - spanFrames) / (double) bucket) - 2;
+    const auto last = (juce::int64) std::floor (clock / (double) bucket);
+
+    const auto yFor = [&] (float db)
+    {
+        return juce::jmap (juce::jlimit (minDb - 2.0f, maxDb, db), minDb, maxDb, plot.getBottom(), plot.getY());
+    };
+
+    juce::Path dryLine, wetLine;
+    juce::Point<float> prevDry, prevWet;
+    bool started = false;
+    for (auto b = first; b <= last; ++b)
+    {
+        float dry = LevelScope::floorDb, wet = LevelScope::floorDb;
+        for (auto i = b * bucket; i < (b + 1) * bucket; ++i)
+            if (i >= oldest && i < received && (double) i <= clock)
+            {
+                const auto& f = history[(size_t) (i % size)];
+                dry = juce::jmax (dry, f.dryDb);
+                wet = juce::jmax (wet, f.wetDb);
+            }
+
+        const auto centre = (double) (b * bucket) + (double) bucket * 0.5;
+        const auto x = (float) ((double) plot.getRight() - (clock - centre) * pxPerFrame);
+        const juce::Point<float> d { x, yFor (dry) }, w { x, yFor (wet) };
+        if (! started)
+        {
+            dryLine.startNewSubPath (d);
+            wetLine.startNewSubPath (w);
+            started = true;
+        }
+        else
+        {
+            // Through the midpoints: a smooth curve with no corners.
+            dryLine.quadraticTo (prevDry, (prevDry + d) * 0.5f);
+            wetLine.quadraticTo (prevWet, (prevWet + w) * 0.5f);
+        }
+        prevDry = d;
+        prevWet = w;
+    }
+    if (! started)
+        return;
+    dryLine.lineTo (prevDry);
+    wetLine.lineTo (prevWet);
+
+    const auto fillUnder = [&] (const juce::Path& line)
+    {
+        juce::Path fill (line);
+        const auto b = line.getBounds();
+        fill.lineTo (b.getRight(), plot.getBottom() + 4.0f);
+        fill.lineTo (b.getX(), plot.getBottom() + 4.0f);
+        fill.closeSubPath();
+        return fill;
+    };
+
+    // Source: a quiet white veil, so the wet bus reads on top of it.
+    g.setGradientFill (juce::ColourGradient (Theme::text.withAlpha (0.10f), 0.0f, plot.getY(),
+                                             Theme::text.withAlpha (0.015f), 0.0f, plot.getBottom(), false));
+    g.fillPath (fillUnder (dryLine));
+    g.setColour (Theme::text.withAlpha (0.32f));
+    g.strokePath (dryLine, juce::PathStrokeType (1.1f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+
+    // Wet: the engines' colour, brighter, with a soft glow.
+    const auto wetColour = Theme::reverb.interpolatedWith (Theme::text, 0.15f);
+    g.setGradientFill (juce::ColourGradient (wetColour.withAlpha (0.24f), 0.0f, plot.getY(),
+                                             wetColour.withAlpha (0.02f), 0.0f, plot.getBottom(), false));
+    g.fillPath (fillUnder (wetLine));
+    g.setColour (wetColour.withAlpha (0.16f));
+    g.strokePath (wetLine, juce::PathStrokeType (4.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    g.setColour (wetColour.withAlpha (0.75f));
+    g.strokePath (wetLine, juce::PathStrokeType (1.3f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 }
 
 void Display::poll()
@@ -111,6 +268,26 @@ void Display::paint (juce::Graphics& g)
             legend.removeFromLeft (16.0f);
         }
 
+        // The live graph's two lines.
+        legend.removeFromLeft (6.0f);
+        g.setColour (Theme::line);
+        g.fillRect (legend.removeFromLeft (1.0f).withSizeKeepingCentre (1.0f, 10.0f));
+        legend.removeFromLeft (16.0f);
+        const std::pair<const char*, juce::Colour> live[] = {
+            { "SOURCE", Theme::text.withAlpha (0.6f) }, { "WET", Theme::reverb.interpolatedWith (Theme::text, 0.15f) }
+        };
+        for (auto& [name, colour] : live)
+        {
+            const auto swatch = legend.removeFromLeft (14.0f).withSizeKeepingCentre (14.0f, 2.0f);
+            g.setColour (liveShown ? colour : Theme::faint);
+            g.fillRoundedRectangle (swatch, 1.0f);
+            legend.removeFromLeft (6.0f);
+            const auto w = (float) juce::GlyphArrangement::getStringWidthInt (g.getCurrentFont(), name) + 4.0f;
+            g.setColour (liveShown ? Theme::muted : Theme::faint);
+            g.drawText (name, legend.removeFromLeft (w), juce::Justification::centredLeft, false);
+            legend.removeFromLeft (16.0f);
+        }
+
         auto readouts = header;
         const auto pitch = [this] (const char* id) { auto v = juce::roundToInt (get (id)); return (v > 0 ? "+" : "") + juce::String (v); };
         const std::pair<juce::String, juce::Colour> values[] = {
@@ -136,11 +313,8 @@ void Display::paint (juce::Graphics& g)
     // Time window that fits the longest active tail.
     const auto echo = delaySeconds();
     const auto feedback = get (delayFreeze) > 0.5f ? 1.0f : juce::jlimit (0.0f, 1.0f, get (delayFeedback) / 100.0f);
-    float window = 1.0f;
-    if (isRevOn)   window = juce::jmax (window, get (revPreDelay) / 1000.0f + get (revDecay) * 1.05f);
-    if (isDelayOn) window = juce::jmax (window, echo * 7.5f);
-    if (isShimOn)  window = juce::jmax (window, get (shimDecay) * 1.05f);
-    window = juce::jmin (window, 24.0f);
+    const auto window = windowSeconds();
+    plotArea = plot.expanded (2.0f, 8.0f).getSmallestIntegerContainer();
 
     const auto xFor = [&] (float t) { return plot.getX() + t / window * plot.getWidth(); };
     const auto yFor = [&] (float db) { return juce::jmap (juce::jlimit (minDb, maxDb, db), minDb, maxDb, plot.getBottom(), plot.getY()); };
@@ -171,6 +345,9 @@ void Display::paint (juce::Graphics& g)
 
     juce::Graphics::ScopedSaveState clip (g);
     g.reduceClipRegion (plot.expanded (0.0f, 6.0f).toNearestInt());
+
+    // Live source / wet graph, behind the drawn curves.
+    paintLive (g, plot, window);
 
     // Reverb envelope.
     if (isRevOn)

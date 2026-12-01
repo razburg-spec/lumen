@@ -2,8 +2,9 @@
 #include "DspUtils.h"
 #include "ReverbParams.h"
 
-// The main algorithm: an 8-line feedback delay network with input diffusion, modulated lines,
-// per-line damping and six modes (Hall, Plate, Room, Chamber, Bloom, Cloud). The Era control
+// The main algorithm: a 16-line feedback delay network with input diffusion, an allpass diffuser
+// inside every line (so the echo density keeps building in the tail instead of staying grainy),
+// slowly drifting modulated lines read with cubic interpolation, per-line damping and six modes (Hall, Plate, Room, Chamber, Bloom, Cloud). The Era control
 // voices it after the studio reverbs of each decade:
 //   60s  console send into tape and a physical space: band-limited, saturated, mid-forward, no movement.
 //   70s  analog plates and the first digital units: dark, grainy, sparse diffusion, slow movement.
@@ -20,7 +21,7 @@ public:
     void process (float* left, float* right, int numSamples, const ReverbParams&);
 
 private:
-    static constexpr int numLines = 8;
+    static constexpr int numLines = 16;
     static constexpr int numDiffusers = 4;
     static constexpr int numBloom = 4;
     static constexpr int numEarly = 6;
@@ -38,7 +39,9 @@ private:
     static ModeShape shapeFor (int mode);
 
     float sampleRate = 44100.0f;
-    lumen::DelayLine preDelay, early;
+    lumen::DelayLine preDelay[2], early;
+    lumen::Allpass loopDiffuser[numLines], loopDiffuser2[numLines];
+    lumen::Drift drift[numLines];
     lumen::Allpass diffuser[2][numDiffusers];
     lumen::Allpass bloomChain[2][numBloom];
     lumen::DelayLine lines[numLines];
@@ -50,8 +53,8 @@ private:
     int wanderCounter = 0;
     lumen::Rng rng;
     // 80s converter: sample-and-hold at a reduced rate.
-    float holdPhase = 0.0f, held[2] {};
+    float holdPhase = 0.0f, held[2] {}, rangeEnv = 0.0f;
     lumen::OnePole imageA[2], imageB[2], imageC[2];   // output (anti-imaging) filter of the converter
-    juce::SmoothedValue<float> level, widthSm;
+    juce::SmoothedValue<float> level;
     bool started = false;
 };

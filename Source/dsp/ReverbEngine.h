@@ -24,7 +24,7 @@ private:
     void processKind (Kind, juce::AudioBuffer<float>&, const ReverbParams&, int variant);
     void resetKind (Kind, const ReverbParams&);
     void processAlgorithms (juce::AudioBuffer<float>&, const ReverbParams&);
-    void finish (juce::AudioBuffer<float>&, const ReverbParams&);   // era tone for the dedicated engines + level match
+    void finish (juce::AudioBuffer<float>&, const ReverbParams&);   // era tone for the dedicated engines, width, level match
 
     FdnReverb fdn;
     ChamberReverb chamber;
@@ -35,7 +35,7 @@ private:
     juce::AudioBuffer<float> fadeBuffer;
     float fs = 44100.0f;
     lumen::OnePole postLp1[2], postLp2[2], postHp[2];
-    juce::SmoothedValue<float> levelGain;
+    juce::SmoothedValue<float> levelGain, widthSm;
 };
 
 // The reverb engine. Size, Mode, Era and Pre-Delay never move a delay line while sound is in it

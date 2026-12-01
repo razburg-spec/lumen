@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<VelumState rbaStateVersion="1" rbaPluginVersion="0.1.0">
+  <PARAM id="amount" value="42.0"/>
+  <PARAM id="character" value="63.0"/>
+  <PARAM id="follow" value="92.0"/>
+  <PARAM id="listen" value="1.0"/>
+  <PARAM id="lookahead" value="0.1000000014901161"/>
+  <PARAM id="mix" value="0.0"/>
+  <PARAM id="mode" value="0.0"/>
+  <PARAM id="output" value="7.0"/>
+  <PARAM id="phase" value="1.0"/>
+  <PARAM id="sFreq" value="4721.0"/>
+  <PARAM id="sRange" value="17.0"/>
+  <PARAM id="sWidth" value="0.699999988079071"/>
+  <PARAM id="senseRange" value="23.89999961853027"/>
+  <PARAM id="shFreq" value="3241.0"/>
+  <PARAM id="shRange" value="20.10000038146973"/>
+  <PARAM id="shWidth" value="1.129999995231628"/>
+  <PARAM id="singleFreq" value="3081.0"/>
+  <PARAM id="singleRange" value="19.0"/>
+  <PARAM id="singleWidth" value="0.7999999523162842"/>
+  <PARAM id="speed" value="37.0"/>
+  <PARAM id="stereo" value="1.0"/>
+  <PARAM id="wide" value="1.0"/>
+</VelumState>

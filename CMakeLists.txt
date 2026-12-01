@@ -72,6 +72,8 @@ target_sources(Lumen PRIVATE
     shared/rba/UpdateChecker.cpp
     shared/rba/UpdateBanner.cpp
     shared/rba/Activation.cpp
+    shared/rba/Licence.cpp
+    shared/rba/Guard.cpp
     shared/rba/ActivationPanel.cpp)
 target_include_directories(Lumen PRIVATE shared)
 
@@ -80,10 +82,13 @@ juce_add_binary_data(LumenData SOURCES Resources/Manual.md)
 
 target_compile_definitions(Lumen PUBLIC
     RBA_PRODUCT_SLUG=\"lumen\"
+    RBA_LEGACY_ACTIVATION_UNTIL=1803859200000LL   # 2027-03-01: activations from before signed licences
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
+include(${CMAKE_CURRENT_SOURCE_DIR}/shared/rba/Hardening.cmake)
+rba_harden(Lumen)
 
 target_link_libraries(Lumen
     PRIVATE LumenData juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography

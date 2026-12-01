@@ -101,10 +101,11 @@ void MatteScreen::poll()
 void MatteScreen::paint (juce::Graphics& g)
 {
     const auto bounds = getLocalBounds().toFloat();
-    drawRecessedGlass (g, bounds, 18.0f);
+    g.setColour (Obsidian::Colours::screen);
+    g.fillRoundedRectangle (bounds, 8.0f);
 
     // Grid
-    g.setFont (Theme::mono (13.0f));
+    g.setFont (Theme::mono (11.0f));
     for (float hz : { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f })
     {
         const float x = xForHz (hz);
@@ -177,7 +178,7 @@ void MatteScreen::paint (juce::Graphics& g)
         g.drawLine (x, grip.getY() + 10.0f, x, grip.getBottom() - 10.0f, 1.0f);
         if (h == 0)
         {
-            g.setFont (Theme::mono (13.0f));
+            g.setFont (Theme::mono (11.0f));
             g.setColour (Theme::rose.withAlpha (0.9f));
             g.drawText ("RANGE", juce::Rectangle<float> (x + 12.0f, grip.getCentreY() - 9.0f, 80.0f, 18.0f), juce::Justification::centredLeft);
         }
@@ -190,28 +191,28 @@ void MatteScreen::paint (juce::Graphics& g)
         if (! n.enabled)
             continue;
         const juce::Point<float> c (xForHz (n.hz), yForCut (n.cutDb));
-        const float r = (hoverNode == i || dragNode == i) ? 13.0f : 11.0f;
+        const float r = (hoverNode == i || dragNode == i) ? 10.0f : 8.0f;
         g.setColour (juce::Colours::black.withAlpha (0.85f));
         g.fillEllipse (juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c));
         g.setColour (Theme::roseLight);
-        g.drawEllipse (juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c), 2.4f);
+        g.drawEllipse (juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c), 2.0f);
         if (n.locked)
         {
             g.setColour (Theme::roseLight);
-            g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (c));
+            g.fillEllipse (juce::Rectangle<float> (5.0f, 5.0f).withCentre (c));
         }
         g.setColour (Theme::rose);
-        g.setFont (Theme::font (17.0f, true));
-        g.drawText (hzText (n.hz), juce::Rectangle<float> (c.x - 50.0f, c.y + 16.0f, 100.0f, 20.0f), juce::Justification::centred);
+        g.setFont (Theme::font (13.5f, true));
+        g.drawText (hzText (n.hz), juce::Rectangle<float> (c.x - 50.0f, c.y + 11.0f, 100.0f, 17.0f), juce::Justification::centred);
         g.setColour (Theme::muted);
-        g.setFont (Theme::mono (13.5f));
-        g.drawText ("-" + juce::String (n.cutDb, 1) + " dB", juce::Rectangle<float> (c.x - 50.0f, c.y + 36.0f, 100.0f, 18.0f), juce::Justification::centred);
+        g.setFont (Theme::mono (11.0f));
+        g.drawText ("-" + juce::String (n.cutDb, 1) + " dB", juce::Rectangle<float> (c.x - 50.0f, c.y + 27.0f, 100.0f, 15.0f), juce::Justification::centred);
     }
     g.restoreState();
 
     // Status line
     g.setColour (Theme::rose);
-    g.setFont (Theme::caps (15.0f, 0.1f));
+    g.setFont (Theme::caps (12.0f, 0.14f));
     g.drawText (status, juce::Rectangle<float> (plot.getX() + 8.0f, plot.getY() + 4.0f, plot.getWidth() * 0.7f, 24.0f), juce::Justification::centredLeft);
 
     // Softening activity: one bar per 1/4 octave, height = current cut
@@ -219,7 +220,7 @@ void MatteScreen::paint (juce::Graphics& g)
         g.setColour (juce::Colours::black.withAlpha (0.35f));
         g.fillRoundedRectangle (strip, 8.0f);
         g.setColour (Theme::faint);
-        g.setFont (Theme::mono (12.0f));
+        g.setFont (Theme::mono (10.0f));
         g.drawText ("SOFTENING ACTIVITY", strip.reduced (10.0f, 4.0f), juce::Justification::topRight);
         const int bands = 40;
         for (int b = 0; b < bands; ++b)

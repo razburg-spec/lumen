@@ -1,12 +1,14 @@
 #pragma once
-#include "ObsidianWidgets.h"
+#include "Theme.h"
+#include "Widgets.h"
 #include "../PluginProcessor.h"
 
 // The recessed glass screen: live spectrum before (filled) and after (line), the reduction curve
 // glowing from the top, the learned resonances as draggable nodes, the Range handles, and a
 // softening-activity strip. Curves are smooth splines through 768 log-spaced points, drawn as
 // vectors at the window's real resolution, so they never show stair steps.
-class MatteScreen : public juce::Component
+class MatteScreen : public juce::Component,
+                    public juce::SettableTooltipClient
 {
 public:
     explicit MatteScreen (MatteProcessor&);

@@ -19,6 +19,14 @@ static void hideOverlays (juce::Component& c)
     }
 }
 
+static MatteView* findView (juce::Component& c)
+{
+    if (auto* view = dynamic_cast<MatteView*> (&c)) return view;
+    for (auto* child : c.getChildren())
+        if (auto* v = findView (*child)) return v;
+    return nullptr;
+}
+
 static void pump (juce::Component& c)
 {
     if (auto* view = dynamic_cast<MatteView*> (&c)) { view->poll(); return; }
@@ -92,6 +100,10 @@ int main (int argc, char** argv)
     }
 
     hideOverlays (*editor);
+    // MATTE_LAYOUT_JSON=<file> writes the unit's layout for the 3D faceplate render (shared/obsidian/render3d).
+    if (auto layout = juce::SystemStats::getEnvironmentVariable ("MATTE_LAYOUT_JSON", {}); layout.isNotEmpty())
+        if (auto* view = findView (*editor))
+            juce::File (layout).replaceWithText (view->layoutJson());
     for (float scale : { 1.0f, 2.0f })
     {
         auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);

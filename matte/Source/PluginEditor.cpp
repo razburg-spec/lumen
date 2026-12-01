@@ -1,82 +1,126 @@
+#include <rba/ParamValue.h>
 #include "PluginEditor.h"
 #include <rba/EditorSize.h>
 
 namespace
 {
+    namespace C = Obsidian::Colours;
+
+    constexpr int toolbarHeight = 50;
+    constexpr int footerHeight = 30;
+    constexpr int earWidth = 58;
+
     rba::ActivationStyle activationStyle()
     {
         rba::ActivationStyle s { Theme::bg, Theme::surface, Theme::raised, Theme::line, Theme::text, Theme::muted, Theme::faint,
-                                 Theme::rose, Theme::brandTop, Theme::brandBottom, Theme::roseLight, Theme::warning, {} };
-        s.drawLogo = [] (juce::Graphics& g, juce::Rectangle<float> area) { drawBrandMark (g, area); };
+                                 Theme::accent, Theme::brandTop, Theme::brandBottom, Theme::brandCyan, Theme::warning, {} };
+        s.drawLogo = [] (juce::Graphics& g, juce::Rectangle<float> area) { Obsidian::brandMark (g, area); };
         return s;
+    }
+
+    // Small spaced caps title over a pocket of the faceplate.
+    void pocketTitle (juce::Graphics& g, juce::Rectangle<int> pocket, const juce::String& text, const juce::String& right = {})
+    {
+        auto r = juce::Rectangle<float> ((float) pocket.getX() + 16.0f, (float) pocket.getY() + 9.0f, (float) pocket.getWidth() - 32.0f, 14.0f);
+        g.setColour (C::muted);
+        Obsidian::drawTracked (g, text, r, Obsidian::semi (10.0f), 0.24f, juce::Justification::centredLeft);
+        if (right.isNotEmpty())
+        {
+            g.setColour (C::faint);
+            g.setFont (Obsidian::medium (11.0f));
+            g.drawText (right, r, juce::Justification::centredRight, false);
+        }
+    }
+
+    juce::String hzText (float hz)
+    {
+        return hz >= 1000.0f ? juce::String (hz / 1000.0f, hz >= 10000.0f ? 1 : 2) + " kHz" : juce::String (juce::roundToInt (hz)) + " Hz";
     }
 }
 
+//==============================================================================
 MatteView::MatteView (MatteProcessor& p)
     : processor (p),
-      phase (p.apvts, ParamID::phase),
       screen (p),
-      depth (p.apvts, ParamID::depth, "Depth", true),
-      focus (p.apvts, ParamID::focus, "Focus"),
-      speed (p.apvts, ParamID::speed, "Speed"),
-      balance (p.apvts, ParamID::balance, "Balance"),
-      mix (p.apvts, ParamID::mix, "Mix"),
-      output (p.apvts, ParamID::output, "Output"),
-      autoGainAttachment (p.apvts, ParamID::autoGain, autoGain),
-      deltaAttachment (p.apvts, ParamID::delta, delta),
+      phaseSelect  (p.apvts, ParamID::phase,  { "LIVE", "NATURAL", "LINEAR" }),
+      stereoSelect (p.apvts, ParamID::stereo, { "LINK", "MID-SIDE", "SPLIT" }),
+      toneAttachment      (p.apvts, ParamID::toneProtect, tone),
+      transientAttachment (p.apvts, ParamID::transientProtect, transient),
+      airAttachment       (p.apvts, ParamID::brightnessKeep, air),
       sidechainAttachment (p.apvts, ParamID::sidechain, sidechain),
-      stereoWatch (*p.apvts.getParameter (ParamID::stereo), [this] (float) { updateToggles(); }),
+      deltaAttachment     (p.apvts, ParamID::delta, delta),
+      autoGainAttachment  (p.apvts, ParamID::autoGain, autoGain),
       learnLengthWatch (*p.apvts.getParameter (ParamID::learnLength), [this] (float) { updateLearn(); }),
-      protectWatch1 (*p.apvts.getParameter (ParamID::toneProtect), [this] (float) { updateToggles(); }),
-      protectWatch2 (*p.apvts.getParameter (ParamID::transientProtect), [this] (float) { updateToggles(); }),
-      protectWatch3 (*p.apvts.getParameter (ParamID::brightnessKeep), [this] (float) { updateToggles(); }),
+      depth     (p.apvts, ParamID::depth,     "Depth",   Knob::Size::big),
+      rangeLow  (p.apvts, ParamID::rangeLow,  "Low",     Knob::Size::mini),
+      rangeHigh (p.apvts, ParamID::rangeHigh, "High",    Knob::Size::mini),
+      focus     (p.apvts, ParamID::focus,     "Focus"),
+      speed     (p.apvts, ParamID::speed,     "Speed"),
+      balance   (p.apvts, ParamID::balance,   "Balance"),
+      mix       (p.apvts, ParamID::mix,       "Mix"),
+      output    (p.apvts, ParamID::output,    "Output"),
       presets (p.apvts, p.history),
       licence (*p.licence),
       licenceBadge (*p.licence, activationStyle())
 {
-    output.bipolar = true;
-    for (juce::Component* c : { (juce::Component*) &phase, (juce::Component*) &learn, (juce::Component*) &learnLength,
-                                (juce::Component*) &screen, (juce::Component*) &depth, (juce::Component*) &focus,
-                                (juce::Component*) &speed, (juce::Component*) &balance, (juce::Component*) &mix,
-                                (juce::Component*) &output, (juce::Component*) &autoGain, (juce::Component*) &delta,
-                                (juce::Component*) &stereo, (juce::Component*) &protect, (juce::Component*) &sidechain,
-                                (juce::Component*) &presets, (juce::Component*) &undoButton, (juce::Component*) &redoButton,
-                                (juce::Component*) &resetButton, (juce::Component*) &helpButton })
+    depth.setCaption ("how deep resonances are softened");
+    focus.setValueText ([] (float v) { return v < 25.0f ? "surgical" : (v > 75.0f ? "broad" : juce::String (juce::roundToInt (v)) + " %"); });
+    speed.setValueText ([] (float v) { return v < 25.0f ? "fast" : (v > 75.0f ? "smooth" : juce::String (juce::roundToInt (v)) + " %"); });
+    balance.setValueText ([] (float v)
+    {
+        const int b = juce::roundToInt (v);
+        return b <= 0 ? juce::String ("moving") : (b >= 100 ? juce::String ("learned") : juce::String (100 - b) + " / " + juce::String (b));
+    });
+    rangeLow.setValueText ([] (float v) { return hzText (v); });
+    rangeHigh.setValueText ([] (float v) { return hzText (v); });
+
+    for (auto* c : std::initializer_list<juce::Component*> { &screen, &phaseSelect, &stereoSelect, &learn, &learnLength,
+                                                             &tone, &transient, &air, &sidechain, &delta, &autoGain,
+                                                             &depth, &rangeLow, &rangeHigh, &focus, &speed, &balance, &mix, &output })
         addAndMakeVisible (c);
 
-    for (auto* b : { &autoGain, &delta, &sidechain })
+    for (auto* b : { &tone, &transient, &air, &sidechain, &delta, &autoGain })
         b->setClickingTogglesState (true);
-    learn.outlined = true;
 
-    learn.setTooltip ("Learn the singer: Matte listens (10 s, 20 s or the whole song), maps the resonances that keep coming back, "
-                      "and treats them steadily. Click again to stop early.");
+    // Tooltips
+    learn.setTooltip ("Learn: Matte listens to the track (10 s, 20 s or the whole song), maps the resonances that keep "
+                      "coming back, and softens them steadily. Click again to stop early");
     learnLength.setTooltip ("How long Learn listens");
-    delta.setTooltip ("Listen only to what Matte removes");
-    stereo.setTooltip ("Stereo: Link (both sides together), Mid-Side, or Split (left and right apart)");
-    protect.setTooltip ("Tone Protect, Transient Protect, Brightness Keep");
+    phaseSelect.setTooltip ("LIVE: no latency, for tracking.\nNATURAL: minimum phase, a few ms, the most musical.\n"
+                            "LINEAR: linear phase, the most transparent (more latency)");
+    stereoSelect.setTooltip ("LINK: both sides together.\nMID-SIDE: the centre and the sides apart.\nSPLIT: left and right apart");
+    depth.slider.setTooltip ("How deep Matte may cut, and how hard it works. 0 dB = nothing happens");
+    screen.setTooltip ("Grey: input spectrum. Rose line: output. The glowing curve at the top is what Matte takes away right now.\n"
+                       "Learned resonances are nodes: drag them, right-click for options. Drag the edges to set the range");
+    rangeLow.slider.setTooltip ("Lower edge of the range Matte works in");
+    rangeHigh.slider.setTooltip ("Upper edge of the range Matte works in");
+    tone.setTooltip ("Tone Protect: spare the voice's fundamental and its first harmonics");
+    transient.setTooltip ("Transient Protect: ease off on attacks so consonants and hits stay sharp");
+    air.setTooltip ("Air (Brightness Keep): give back part of the overall top end, so the track stays open");
     sidechain.setTooltip ("Detect on the external sidechain input");
+    delta.setTooltip ("Delta: listen only to what Matte removes");
     autoGain.setTooltip ("Make up the level the softening took, so you compare at equal loudness");
-    phase.setTooltip ("Live: zero latency. Natural: minimum phase, a few ms. Linear: linear phase (adds latency)");
+    focus.slider.setTooltip ("Surgical: narrow, precise cuts. Broad: wider, gentler areas");
+    speed.slider.setTooltip ("How fast Matte follows. Fast: catches every moment. Smooth: rounder, more natural");
+    balance.slider.setTooltip ("Moving: only what sticks out right now. Learned: only the mapped resonances. In between: both");
+    mix.slider.setTooltip ("Blend with the untreated signal");
+    output.slider.setTooltip ("Output level");
 
+    learn.setClickingTogglesState (false);
     learn.onClick = [this]
     {
         if (processor.getEngine().isLearning()) processor.stopLearn();
         else processor.startLearn();
         updateLearn();
     };
+    learnLength.setClickingTogglesState (false);
     learnLength.onClick = [this] { showLearnMenu(); };
-    stereo.onClick = [this]
-    {
-        auto* param = processor.apvts.getParameter (ParamID::stereo);
-        const int next = (juce::roundToInt (rba::currentValue (processor.apvts, ParamID::stereo)) + 1) % 3;
-        param->beginChangeGesture();
-        param->setValueNotifyingHost (param->convertTo0to1 ((float) next));
-        param->endChangeGesture();
-    };
-    protect.onClick = [this] { showProtectMenu(); };
 
     processor.onMapChanged = [this] { screen.refreshNodes(); updateLearn(); };
 
+    // Toolbar
+    for (auto* c : std::initializer_list<juce::Component*> { &presets, &undoButton, &redoButton, &resetButton, &helpButton })
+        addAndMakeVisible (c);
     undoButton.setTooltip ("Undo (up to 100 steps)");
     redoButton.setTooltip ("Redo");
     resetButton.setTooltip ("Reset everything to the initial state");
@@ -90,13 +134,11 @@ MatteView::MatteView (MatteProcessor& p)
 
     addChildComponent (update);
     update.onVisibilityChanged = [this] { resized(); repaint(); };
-
     addAndMakeVisible (licenceBadge);
     licenceBadge.onClick = [this] { showActivation (true); };
     if (RBA_EVALUATION_GAPS && ! licence.isActivated())
         showActivation (true);
 
-    updateToggles();
     updateLearn();
 }
 
@@ -114,43 +156,29 @@ void MatteView::updateHistoryButtons()
     redoButton.setEnabled (processor.history.canRedo());
 }
 
-void MatteView::updateToggles()
-{
-    stereo.caption = Choices::stereo()[juce::roundToInt (rba::currentValue (processor.apvts, ParamID::stereo))];
-    stereo.setToggleState (juce::roundToInt (rba::currentValue (processor.apvts, ParamID::stereo)) != 0, juce::dontSendNotification);
-    const int on = (rba::currentValue (processor.apvts, ParamID::toneProtect) > 0.5f ? 1 : 0)
-                 + (rba::currentValue (processor.apvts, ParamID::transientProtect) > 0.5f ? 1 : 0)
-                 + (rba::currentValue (processor.apvts, ParamID::brightnessKeep) > 0.5f ? 1 : 0);
-    protect.caption = "Protect " + juce::String (on) + "/3";
-    protect.setToggleState (on > 0, juce::dontSendNotification);
-    stereo.repaint();
-    protect.repaint();
-}
-
 void MatteView::updateLearn()
 {
     auto& e = processor.getEngine();
     const int len = juce::roundToInt (rba::currentValue (processor.apvts, ParamID::learnLength));
-    learnLength.caption = Choices::learnLength()[len];
+    learnLength.setButtonText (len == 2 ? juce::String ("Song") : Choices::learnLength()[len]);
 
     const juce::String dot (juce::CharPointer_UTF8 ("  \xc2\xb7  "));
     juce::String status;
-    if (e.isLearning())
+    const bool learning = e.isLearning();
+    learn.alwaysLit = learning;
+    learn.progress = learning ? e.learnProgress() : -1.0f;
+    if (learning)
     {
-        learn.caption = "Learning " + juce::String (juce::roundToInt (e.learnedSeconds())) + " s";
-        learn.progress = e.learnProgress();
+        learn.setButtonText ("Learning " + juce::String (juce::roundToInt (e.learnedSeconds())) + " s");
         status = "LEARNING" + dot + "PLAY THE TRACK";
-        learn.setToggleState (true, juce::dontSendNotification);
     }
     else
     {
-        learn.caption = processor.getNodes().empty() ? "Learn" : "Relearn";
-        learn.progress = -1.0f;
-        learn.setToggleState (false, juce::dontSendNotification);
+        learn.setButtonText (processor.getNodes().empty() ? "Learn" : "Re-learn");
         int active = 0;
         for (auto& n : processor.getNodes()) active += n.enabled ? 1 : 0;
         status = active > 0 ? "LEARNED" + dot + juce::String (active) + (active == 1 ? " RESONANCE" : " RESONANCES")
-                            : "LISTENING LIVE" + dot + "PRESS LEARN TO MAP THE SINGER";
+                            : "LISTENING LIVE" + dot + "PRESS LEARN TO MAP THE TRACK";
     }
     screen.status = status;
     learn.repaint();
@@ -170,26 +198,6 @@ void MatteView::showLearnMenu()
                          auto* param = safe->processor.apvts.getParameter (ParamID::learnLength);
                          param->beginChangeGesture();
                          param->setValueNotifyingHost (param->convertTo0to1 ((float) (r - 1)));
-                         param->endChangeGesture();
-                     });
-}
-
-void MatteView::showProtectMenu()
-{
-    juce::PopupMenu m;
-    auto add = [&] (int id, const char* paramId, const char* text)
-    { m.addItem (id, text, true, rba::currentValue (processor.apvts, paramId) > 0.5f); };
-    add (1, ParamID::toneProtect, "Tone Protect (spare the voice's fundamental)");
-    add (2, ParamID::transientProtect, "Transient Protect (ease off on attacks)");
-    add (3, ParamID::brightnessKeep, "Brightness Keep (keep the air)");
-    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&protect),
-                     [safe = juce::Component::SafePointer<MatteView> (this)] (int r)
-                     {
-                         if (safe == nullptr || r == 0) return;
-                         const char* ids[] = { ParamID::toneProtect, ParamID::transientProtect, ParamID::brightnessKeep };
-                         auto* param = safe->processor.apvts.getParameter (ids[r - 1]);
-                         param->beginChangeGesture();
-                         param->setValueNotifyingHost (param->getValue() > 0.5f ? 0.0f : 1.0f);
                          param->endChangeGesture();
                      });
 }
@@ -227,81 +235,235 @@ void MatteView::poll()
 }
 
 //==============================================================================
-void MatteView::resized()
+void MatteView::paintFallbackPanel (juce::Graphics& g)
 {
-    leftEar = { 6.0f, 10.0f, 52.0f, (float) designHeight - 20.0f };
-    rightEar = { (float) designWidth - 58.0f, 10.0f, 52.0f, (float) designHeight - 20.0f };
-    body = { 66.0f, 8.0f, (float) designWidth - 132.0f, (float) designHeight - 16.0f };
+    // Vector stand-in for the 3D faceplate (used when the render is missing).
+    const auto unit = plateArea.toFloat();
+    g.setColour (juce::Colours::black.withAlpha (0.6f));
+    g.fillRoundedRectangle (unit.translated (0.0f, 5.0f), 8.0f);
 
-    logoArea = { 100.0f, 36.0f, 64.0f, 64.0f };
-    phase.setBounds (770, 40, 340, 62);
-    learnLength.setBounds (1124, 46, 104, 50);
-    learn.setBounds (1240, 38, 230, 66);
-
-    presets.setBounds (100, 126, 430, 40);
-    undoButton.setBounds (544, 129, 38, 34);
-    redoButton.setBounds (586, 129, 38, 34);
-    resetButton.setBounds (632, 129, 72, 34);
-    helpButton.setBounds (712, 129, 38, 34);
-    licenceBadge.setBounds (1346, 128, 124, 36);
-
-    screen.setBounds (100, 180, 1036, 520);
-    depth.setBounds (1170, 196, 300, 420);
-
-    const int knobW = 158, knobY = 730, knobH = 170;
-    int x = 100;
-    for (auto* k : { &focus, &speed, &balance, &mix, &output })
+    // Ears: brushed metal with two rack slots, and a U-handle.
+    for (auto ear : { unit.withWidth ((float) earWidth), unit.withLeft (unit.getRight() - (float) earWidth) })
     {
-        k->setBounds (x, knobY, knobW, knobH);
-        x += 172;
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3c42), ear.getX(), 0.0f, juce::Colour (0xff1c1d21), ear.getRight(), 0.0f, false));
+        g.fillRoundedRectangle (ear, 6.0f);
+        for (float fy : { 0.08f, 0.92f })
+        {
+            const auto slot = juce::Rectangle<float> (22.0f, 12.0f).withCentre ({ ear.getCentreX(), ear.getY() + ear.getHeight() * fy });
+            g.setColour (juce::Colour (0xff0a0a0c));
+            g.fillRoundedRectangle (slot, 6.0f);
+            const auto head = juce::Rectangle<float> (16.0f, 16.0f).withCentre (slot.getCentre());
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xffc9ccd2), head.getX(), head.getY(), juce::Colour (0xff55585f), head.getRight(), head.getBottom(), false));
+            g.fillEllipse (head);
+            g.setColour (juce::Colour (0xff2a2b30));
+            g.drawLine (head.getCentreX() - 5.0f, head.getCentreY(), head.getCentreX() + 5.0f, head.getCentreY(), 2.0f);
+            g.drawLine (head.getCentreX(), head.getCentreY() - 5.0f, head.getCentreX(), head.getCentreY() + 5.0f, 2.0f);
+        }
+        const auto handle = ear.reduced (14.0f, ear.getHeight() * 0.2f);
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xffd8dbe0), handle.getX(), 0.0f, juce::Colour (0xff6a6d74), handle.getRight(), 0.0f, false));
+        g.fillRoundedRectangle (handle, handle.getWidth() * 0.5f);
+        g.setColour (juce::Colour (0xff2a2b2f));
+        g.fillRoundedRectangle (handle.reduced (8.0f, 22.0f), 4.0f);
     }
-    autoGain.setBounds (x + 10, knobY + 40, 150, 52);
 
-    delta.setBounds (1176, 742, 140, 56);
-    stereo.setBounds (1330, 742, 140, 56);
-    protect.setBounds (1176, 812, 140, 56);
-    sidechain.setBounds (1330, 812, 140, 56);
+    // Glass faceplate.
+    const auto plate = unit.reduced ((float) earWidth - 2.0f, 0.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff16171c), plate.getX(), plate.getY(), juce::Colour (0xff070709), plate.getX(), plate.getBottom(), false));
+    g.fillRect (plate);
+    g.setColour (juce::Colours::white.withAlpha (0.07f));
+    g.drawHorizontalLine ((int) plate.getY() + 1, plate.getX(), plate.getRight());
 
-    if (update.isVisible())
-        update.setBounds (juce::Rectangle<int> (1470 - update.getIdealWidth(), 912, update.getIdealWidth(), 26));
-
-    if (manual != nullptr) manual->setBounds (getLocalBounds());
-    if (activation != nullptr) activation->setBounds (getLocalBounds());
+    for (auto pocket : { screenPocket, bandPocket, sidePocket, mainPocket })
+    {
+        const auto p = pocket.toFloat();
+        g.setColour (C::well);
+        g.fillRoundedRectangle (p, 10.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.06f));
+        g.drawRoundedRectangle (p.reduced (0.5f), 10.0f, 1.0f);
+    }
 }
 
 void MatteView::paint (juce::Graphics& g)
 {
     g.fillAll (Theme::bg);
-    drawRackSide (g, leftEar, true);
-    drawRackSide (g, rightEar, false);
-    drawObsidianPanel (g, body);
 
-    // Brand: logo mark, product name with its descriptor, and the company line
-    drawBrandMark (g, logoArea);
+    // Toolbar strip.
+    auto bar = getLocalBounds().removeFromTop (toolbarHeight).toFloat();
+    g.setGradientFill (juce::ColourGradient (Theme::surface, 0.0f, 0.0f, Theme::bg, 0.0f, bar.getBottom(), false));
+    g.fillRect (bar);
+    Obsidian::brandMark (g, juce::Rectangle<float> (16.0f, 11.0f, 28.0f, 28.0f));
     g.setColour (Theme::text);
-    g.setFont (Theme::font (50.0f).withExtraKerningFactor (0.26f));
-    const juce::String name ("MATTE");
-    const float nameW = juce::GlyphArrangement::getStringWidth (g.getCurrentFont(), name);
-    g.drawText (name, juce::Rectangle<float> (182.0f, 30.0f, nameW + 20.0f, 52.0f), juce::Justification::centredLeft);
-    g.setColour (Theme::rose);
-    g.setFont (Theme::caps (14.0f, 0.24f));
-    g.drawText ("SMART RESONANCE SOFTENER", juce::Rectangle<float> (182.0f + nameW + 22.0f, 52.0f, 300.0f, 22.0f), juce::Justification::centredLeft);
-    g.setColour (Theme::muted);
-    g.setFont (Theme::caps (13.0f, 0.32f));
-    g.drawText ("RAZ BURG AUDIOCRAFTS", juce::Rectangle<float> (184.0f, 82.0f, 360.0f, 20.0f), juce::Justification::centredLeft);
+    Obsidian::drawTracked (g, "MATTE", juce::Rectangle<float> (54.0f, 8.0f, 160.0f, 20.0f), Obsidian::semi (16.0f), 0.28f, juce::Justification::centredLeft);
+    g.setColour (Theme::brandCyan.withAlpha (0.85f));
+    Obsidian::drawTracked (g, "RAZ BURG AUDIOCRAFTS", juce::Rectangle<float> (55.0f, 28.0f, 200.0f, 12.0f), Obsidian::semi (8.5f), 0.22f, juce::Justification::centredLeft);
+    g.setColour (Theme::faint);
+    g.setFont (Theme::caps (9.5f));
+    g.drawText ("PRESET", juce::Rectangle<int> (presets.getX() - 64, presets.getY(), 60, presets.getHeight()).toFloat(), juce::Justification::centredRight, false);
 
-    // Depth caption ring area is drawn by the knob; footer
-    g.setColour (Theme::faint.brighter (0.2f));
-    g.setFont (Theme::mono (14.0f));
-    g.drawText ("v" + juce::String (JucePlugin_VersionString), juce::Rectangle<float> (100.0f, 912.0f, 200.0f, 26.0f), juce::Justification::centredLeft);
-    g.setColour (Theme::rose.withAlpha (0.85f));
-    g.setFont (Theme::caps (12.5f, 0.3f));
-    g.drawText ("SURGICAL PARTNER PACK", juce::Rectangle<float> (580.0f, 912.0f, 400.0f, 26.0f), juce::Justification::centred);
+    // The unit: a 3D render of the black glass faceplate in its rack frame (shared/obsidian/render3d).
+    auto panel = Obsidian::image ("panel_jpg");
+    if (panel.isValid())
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.55f));
+        g.fillRoundedRectangle (plateArea.toFloat().translated (0.0f, 4.0f).expanded (2.0f), 6.0f);
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImage (panel, plateArea.toFloat(), juce::RectanglePlacement::stretchToFit);
+    }
+    else
+    {
+        paintFallbackPanel (g);
+    }
+
+    Obsidian::paintSeriesBadge (g, badgeArea.toFloat());
+    Obsidian::paintBrandHeader (g, headerArea.toFloat(), "MATTE", "Smart Resonance Softener");
+
+    // Pocket titles.
+    {
+        const double ms = 1000.0 * processor.getLatencySamples() / juce::jmax (1.0, processor.getSampleRate());
+        pocketTitle (g, bandPocket, "DETECTION", ms < 0.05 ? juce::String ("no latency") : "latency " + juce::String (ms, 1) + " ms");
+    }
+    pocketTitle (g, mainPocket, "SHAPE", "");
+    {
+        g.setColour (C::muted);
+        Obsidian::drawTracked (g, "STEREO", stereoSelect.getBounds().toFloat().translated (0.0f, -22.0f).withHeight (16.0f),
+                               Obsidian::semi (10.0f), 0.24f, juce::Justification::centredLeft);
+        Obsidian::drawTracked (g, "PROTECT", tone.getBounds().toFloat().translated (0.0f, -22.0f).withHeight (16.0f),
+                               Obsidian::semi (10.0f), 0.24f, juce::Justification::centredLeft);
+    }
+
+    // Footer: version bottom-left, hints (or the update notice) bottom-right.
+    auto footer = getLocalBounds().removeFromBottom (footerHeight).reduced (18, 0).toFloat();
+    g.setColour (Theme::faint);
+    Obsidian::drawTracked (g, juce::String::fromUTF8 ("RAZ BURG AUDIOCRAFTS  \xc2\xb7  MATTE ") + JucePlugin_VersionString, footer,
+                           Obsidian::semi (9.5f), 0.14f, juce::Justification::centredLeft);
+    if (! update.isVisible())
+    {
+        g.setFont (Obsidian::medium (11.0f));
+        g.drawText (juce::String::fromUTF8 ("Double-click a knob: reset  \xc2\xb7  Shift-drag: fine  \xc2\xb7  Right-click a node: options"),
+                    footer, juce::Justification::centredRight, false);
+    }
+}
+
+void MatteView::resized()
+{
+    auto r = getLocalBounds();
+    auto bar = r.removeFromTop (toolbarHeight).reduced (16, 0).withSizeKeepingCentre (getWidth() - 32, 30);
+    {
+        const auto footer = r.removeFromBottom (footerHeight).reduced (18, 0);
+        update.setBounds (footer.withLeft (footer.getRight() - update.getIdealWidth()).withSizeKeepingCentre (update.getIdealWidth(), 24));
+    }
+
+    bar.removeFromLeft (240);
+    presets.setBounds (bar.removeFromLeft (360));
+    licenceBadge.setBounds (bar.removeFromRight (124));
+    bar.removeFromRight (18);
+    helpButton.setBounds (bar.removeFromRight (34));
+    bar.removeFromRight (16);
+    resetButton.setBounds (bar.removeFromRight (70));
+    bar.removeFromRight (8);
+    redoButton.setBounds (bar.removeFromRight (34));
+    bar.removeFromRight (6);
+    undoButton.setBounds (bar.removeFromRight (34));
+    if (activation != nullptr) activation->setBounds (getLocalBounds());
+    if (manual != nullptr)     manual->setBounds (getLocalBounds());
+
+    // The unit, same frame as Velum: ears 58 px each side.
+    plateArea = juce::Rectangle<int> (6, toolbarHeight + 4, getWidth() - 12, getHeight() - toolbarHeight - footerHeight - 8);
+    const int x0 = plateArea.getX() + earWidth + 22;
+    const int x1 = plateArea.getRight() - earWidth - 22;
+    const int top = plateArea.getY();
+
+    badgeArea  = { getWidth() / 2 - 200, top + 8, 400, 18 };
+    headerArea = { x0, top + 30, 470, 60 };
+
+    screenPocket = { x0, top + 102, 800, 330 };
+    bandPocket   = { x0, screenPocket.getBottom() + 14, 800, 140 };
+    sidePocket   = { screenPocket.getRight() + 16, screenPocket.getY(), x1 - screenPocket.getRight() - 16, bandPocket.getBottom() - screenPocket.getY() };
+    mainPocket   = { x0, bandPocket.getBottom() + 14, x1 - x0, plateArea.getBottom() - 14 - bandPocket.getBottom() - 14 };
+
+    // Phase selector above the screen; Learn and its length above the side column.
+    phaseSelect.setBounds (screenPocket.getRight() - 336, top + 46, 336, 42);
+    {
+        auto l = juce::Rectangle<int> (sidePocket.getX() + 24, top + 46, sidePocket.getWidth() - 48, 42);
+        learnLength.setBounds (l.removeFromRight (84));
+        l.removeFromRight (8);
+        learn.setBounds (l);
+    }
+
+    screen.setBounds (screenPocket.reduced (6));
+
+    // Side column: Depth, Delta / Auto Gain, stereo.
+    {
+        auto s = sidePocket.reduced (14, 0);
+        depth.setBounds (s.getX(), s.getY() + 6, s.getWidth(), 300);
+        auto pills = juce::Rectangle<int> (s.getX() + 6, s.getY() + 318, s.getWidth() - 12, 38);
+        delta.setBounds (pills.removeFromLeft (pills.getWidth() / 2 - 5));
+        pills.removeFromLeft (10);
+        autoGain.setBounds (pills);
+        stereoSelect.setBounds (s.getX() + 6, sidePocket.getBottom() - 62, s.getWidth() - 12, 38);
+    }
+
+    // Detection row: range knobs, then the protections and the sidechain switch.
+    {
+        auto row = bandPocket.withTrimmedTop (26).withTrimmedBottom (6).reduced (12, 0);
+        rangeLow.setBounds (row.removeFromLeft (130));
+        rangeHigh.setBounds (row.removeFromLeft (130));
+        row.removeFromLeft (20);
+        auto pills = row.withTrimmedTop (36).withHeight (38).withTrimmedRight (8);
+        const int gap = 10, w = (pills.getWidth() - 3 * gap) / 4;
+        for (auto* b : { &tone, &transient, &air, &sidechain })
+        {
+            b->setBounds (pills.removeFromLeft (w));
+            pills.removeFromLeft (gap);
+        }
+    }
+
+    // Shape row.
+    {
+        auto row = mainPocket.withTrimmedTop (22).reduced (16, 0);
+        const int w = row.getWidth() / 5;
+        for (auto* k : { &focus, &speed, &balance, &mix, &output })
+            k->setBounds (row.removeFromLeft (w).withHeight (128));
+    }
+    repaint();
+}
+
+juce::String MatteView::layoutJson() const
+{
+    auto* root = new juce::DynamicObject();
+    auto rect = [] (juce::Rectangle<float> r)
+    {
+        juce::Array<juce::var> a { r.getX(), r.getY(), r.getWidth(), r.getHeight() };
+        return juce::var (a);
+    };
+    root->setProperty ("size", rect (getLocalBounds().toFloat()));
+    root->setProperty ("unit", rect (plateArea.toFloat()));
+    root->setProperty ("earWidth", earWidth);
+    auto* pockets = new juce::DynamicObject();
+    pockets->setProperty ("screen", rect (screenPocket.toFloat()));
+    pockets->setProperty ("bands", rect (bandPocket.toFloat()));
+    pockets->setProperty ("side", rect (sidePocket.toFloat()));
+    pockets->setProperty ("main", rect (mainPocket.toFloat()));
+    root->setProperty ("pockets", juce::var (pockets));
+    auto* parts = new juce::DynamicObject();
+    parts->setProperty ("screen", rect (screen.getBounds().toFloat()));
+    parts->setProperty ("modeSelect", rect (phaseSelect.getBounds().toFloat()));
+    parts->setProperty ("learn", rect (learn.getBounds().getUnion (learnLength.getBounds()).toFloat()));
+    parts->setProperty ("phaseSelect", rect (stereoSelect.getBounds().toFloat()));
+    root->setProperty ("parts", juce::var (parts));
+    // Fixed knobs get a recessed well in the faceplate.
+    auto* wells = new juce::DynamicObject();
+    for (auto [name, k] : std::initializer_list<std::pair<const char*, const Knob*>> {
+             { "depth", &depth }, { "focus", &focus }, { "speed", &speed }, { "balance", &balance },
+             { "mix", &mix }, { "output", &output } })
+        wells->setProperty (name, rect (k->dialBounds() + k->getPosition().toFloat()));
+    root->setProperty ("wells", juce::var (wells));
+    return juce::JSON::toString (juce::var (root));
 }
 
 //==============================================================================
 MatteEditor::MatteEditor (MatteProcessor& p)
-    : AudioProcessorEditor (p), view (p), proc (p)
+    : AudioProcessorEditor (p), view (p)
 {
     view.setLookAndFeel (&lookAndFeel);
     view.setBounds (0, 0, MatteView::designWidth, MatteView::designHeight);

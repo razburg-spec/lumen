@@ -1,48 +1,45 @@
 #pragma once
 #include <juce_gui_basics/juce_gui_basics.h>
+#include <obsidian/Obsidian.h>
 
-// Surgical Partner Pack, "Obsidian" look (chosen by Raz 2026-12-01 for Velum and Matte):
-// glossy black glass body, rose glow accent, glossy black knobs with metal sides, recessed glass screen,
-// rack screws and metal side handles. The token names match the other plug-ins' Theme so the shared
-// toolbar, manual and activation screens restyle themselves automatically.
-// When the shared Obsidian kit (shared/obsidian) lands, these values move there.
+// Matte uses the Obsidian look (shared/obsidian). These tokens keep the shared toolbar, menus,
+// user guide and activation screens in the same black-glass palette.
 namespace Theme
 {
-    inline const juce::Colour bg      { 0xff0b0b0d };
-    inline const juce::Colour surface { 0xff17171a };
-    inline const juce::Colour raised  { 0xff222226 };
-    inline const juce::Colour line    { 0xff36363c };
-    inline const juce::Colour text    { 0xfff3f1f2 };
-    inline const juce::Colour muted   { 0xffa7a3a8 };
-    inline const juce::Colour faint   { 0xff6c696f };
-    inline const juce::Colour display { 0xff0a0a0c };
+    inline const juce::Colour bg      { 0xff060709 };
+    inline const juce::Colour surface { 0xff111216 };
+    inline const juce::Colour raised  { 0xff1a1b20 };
+    inline const juce::Colour line    { 0xff26282f };
+    inline const juce::Colour text    { 0xffdcdee4 };
+    inline const juce::Colour muted   { 0xff8a8d96 };
+    inline const juce::Colour faint   { 0xff555862 };
+    inline const juce::Colour display { 0xff08080b };
 
     inline const juce::Colour brandTop    { 0xff1a4fc4 };
     inline const juce::Colour brandBottom { 0xff11287a };
     inline const juce::Colour brandBlue   { 0xffff4f7b };   // the series accent: rose glow
-    inline const juce::Colour brandCyan   { 0xffff8fab };   // light rose (headings)
+    inline const juce::Colour brandCyan   { 0xffff8aa8 };   // light rose (headings)
+    inline const juce::Colour accent      { 0xffff4f7b };
+    inline const juce::Colour warning     { 0xffffb04a };
 
-    inline const juce::Colour rose      { 0xffff4f7b };
-    inline const juce::Colour roseLight { 0xffff9cb5 };
-    inline const juce::Colour roseDeep  { 0xff8a2440 };
-    inline const juce::Colour glassTop  { 0xff2a2a2e };
-    inline const juce::Colour glassBottom { 0xff111113 };
-    inline const juce::Colour metal     { 0xffb9b9bf };
-    inline const juce::Colour metalDark { 0xff5d5d63 };
-    inline const juce::Colour warning   { 0xffffb45e };
+    // Matte screen tokens.
+    inline const juce::Colour rose        { 0xffff4f7b };
+    inline const juce::Colour roseLight   { 0xffff8aa8 };
+    inline const juce::Colour roseDeep    { 0xff6a1a30 };
+    inline const juce::Colour glassTop    { 0xff0d0e12 };
+    inline const juce::Colour glassBottom { 0xff050507 };
+    inline const juce::Colour metal       { 0xffb8bcc4 };
+    inline const juce::Colour metalDark   { 0xff2a2c31 };
+
+    inline juce::Font mono (float height) { return Obsidian::mono (height); }
 
     inline juce::Font font (float height, bool bold = false)
     {
-        return juce::Font (juce::FontOptions (height, bold ? juce::Font::bold : juce::Font::plain));
+        return bold ? Obsidian::semi (height) : Obsidian::medium (height);
     }
 
     inline juce::Font caps (float height, float kerning = 0.12f)
     {
-        return font (height, true).withExtraKerningFactor (kerning);
-    }
-
-    inline juce::Font mono (float height)
-    {
-        return juce::Font (juce::FontOptions (juce::Font::getDefaultMonospacedFontName(), height, juce::Font::plain));
+        return Obsidian::semi (height).withExtraKerningFactor (kerning);
     }
 }

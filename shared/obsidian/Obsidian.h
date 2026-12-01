@@ -80,7 +80,7 @@ namespace Obsidian
     class Pill : public juce::Button
     {
     public:
-        explicit Pill (const juce::String& text) : juce::Button (text) {}
+        explicit Pill (const juce::String& buttonText) : juce::Button (buttonText) {}
         void paintButton (juce::Graphics&, bool highlighted, bool down) override;
         bool alwaysLit = false;   // a momentary action (Learn) that glows while something is running
         float progress = -1.0f;   // 0..1 draws a progress sweep along the pill

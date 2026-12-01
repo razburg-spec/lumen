@@ -61,8 +61,8 @@ target_sources(Matte PRIVATE
     ../shared/resonance/ResonanceAnalyzer.cpp
     Source/gui/RbaLookAndFeel.cpp
     Source/gui/Widgets.cpp
-    Source/gui/ObsidianWidgets.cpp
     Source/gui/MatteScreen.cpp
+    ../shared/obsidian/Obsidian.cpp
     Source/gui/Toolbar.cpp
     Source/presets/FactoryPresets.cpp
     ../shared/rba/UpdateChecker.cpp
@@ -74,7 +74,11 @@ target_sources(Matte PRIVATE
 target_include_directories(Matte PRIVATE ../shared)
 
 # The built-in user guide (also published on the website).
-juce_add_binary_data(MatteData SOURCES Resources/Manual.md)
+file(GLOB MATTE_RENDERS ${CMAKE_CURRENT_SOURCE_DIR}/Resources/render/*.png ${CMAKE_CURRENT_SOURCE_DIR}/Resources/render/*.jpg)
+juce_add_binary_data(MatteData SOURCES Resources/Manual.md
+    ../shared/obsidian/fonts/InterDisplay-Light.otf ../shared/obsidian/fonts/Inter-SemiBold.otf
+    ../shared/obsidian/fonts/Inter-Medium.otf ../shared/obsidian/fonts/JetBrainsMono-Regular.ttf
+    ${MATTE_RENDERS})
 
 # Matte is part of the Surgical Partner Pack, in the same subscription as the Pro Partner Pack. Until
 # subscriptions are live, test builds run without the evaluation gaps. Turn ON for the release.

@@ -2,20 +2,21 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 #include "gui/RbaLookAndFeel.h"
-#include "gui/ObsidianWidgets.h"
 #include "gui/MatteScreen.h"
 #include "gui/Toolbar.h"
+#include <obsidian/Obsidian.h>
 #include <rba/UpdateBanner.h>
 #include <rba/ActivationPanel.h>
 
-// The whole interface, laid out at a fixed design size and scaled as a unit.
-// Surgical Partner Pack, Obsidian look: glossy black glass body between two rack ears with
-// screws and metal handles.
+// The whole interface at a fixed design size, scaled as a unit. One black glass rack unit of the
+// Surgical Partner Pack (shared/obsidian, same frame as Velum): rack ears with screws and metal
+// handles, the hi-res screen on the left, Depth on the right, detection controls under the screen,
+// the shaping knobs below.
 class MatteView : public juce::Component,
                   private juce::ChangeListener
 {
 public:
-    static constexpr int designWidth = 1560, designHeight = 960;
+    static constexpr int designWidth = 1280, designHeight = 860;
 
     explicit MatteView (MatteProcessor&);
     ~MatteView() override;
@@ -23,29 +24,40 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void poll();
+    // Layout of the unit as JSON (drives the 3D faceplate render, shared/obsidian/render3d).
+    juce::String layoutJson() const;
 
 private:
+    using Knob = Obsidian::Knob;
+    using Pill = Obsidian::Pill;
+
     void changeListenerCallback (juce::ChangeBroadcaster*) override;
     void showManual (bool show);
     void showActivation (bool show);
     void updateHistoryButtons();
     void updateLearn();
-    void updateToggles();
     void showLearnMenu();
-    void showProtectMenu();
+    void paintFallbackPanel (juce::Graphics&);
 
     MatteProcessor& processor;
 
-    SegmentedChoice phase;
-    GlowButton learn { "Learn" }, learnLength { "20 s" };
     MatteScreen screen;
-    ObsidianKnob depth, focus, speed, balance, mix, output;
-    GlowButton autoGain { "Auto Gain" }, delta { "Delta" }, stereo { "Link" }, protect { "Protect" }, sidechain { "Sidechain" };
-    APVTS::ButtonAttachment autoGainAttachment, deltaAttachment, sidechainAttachment;
-    juce::ParameterAttachment stereoWatch, learnLengthWatch, protectWatch1, protectWatch2, protectWatch3;
+    Obsidian::Segments phaseSelect, stereoSelect;
+    Pill learn { "Learn" }, learnLength { "20 s" };
+    Pill tone { "Tone" }, transient { "Transient" }, air { "Air" }, sidechain { "Sidechain" };
+    Pill delta { "Delta" }, autoGain { "Auto Gain" };
+    juce::AudioProcessorValueTreeState::ButtonAttachment toneAttachment, transientAttachment, airAttachment,
+                                                          sidechainAttachment, deltaAttachment, autoGainAttachment;
+    juce::ParameterAttachment learnLengthWatch;
 
-    juce::Rectangle<float> body, leftEar, rightEar, logoArea;
+    Knob depth;
+    Knob rangeLow, rangeHigh;
+    Knob focus, speed, balance, mix, output;
 
+    juce::Rectangle<int> plateArea, headerArea, badgeArea, screenPocket, bandPocket, sidePocket, mainPocket;
+    bool wasLearning = false;
+
+    // Toolbar
     PresetBar presets;
     ToolButton undoButton { "Undo", ToolButton::Glyph::undo }, redoButton { "Redo", ToolButton::Glyph::redo },
                resetButton { "Reset" }, helpButton { "User guide", ToolButton::Glyph::help };
@@ -56,9 +68,7 @@ private:
     std::unique_ptr<rba::ActivationPanel> activation;
 
     rba::UpdateBanner update { "Matte", "matte", JucePlugin_VersionString,
-                               { Theme::surface, Theme::line, Theme::text, Theme::muted, Theme::rose } };
-
-    bool wasLearning = false;
+                               { Theme::surface, Theme::line, Theme::text, Theme::muted, Theme::accent } };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MatteView)
 };
@@ -78,9 +88,8 @@ private:
     RbaLookAndFeel lookAndFeel;
     juce::TooltipWindow tooltips { this, 600 };
     MatteView view;
-    MatteProcessor& proc;
 
-    float openScale = 1.0f;
+    float openScale = 1.0f;   // the scale the window opened at (see rba/EditorSize.h)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (MatteEditor)
 };

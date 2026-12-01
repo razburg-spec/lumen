@@ -2,7 +2,7 @@
 #include <juce_gui_basics/juce_gui_basics.h>
 #include <obsidian/Obsidian.h>
 
-// Matte uses the Obsidian look (shared/obsidian). These tokens keep the shared toolbar, menus,
+// Matte uses the Obsidian look (shared/obsidian) with its own turquoise glow (Velum is rose). These tokens keep the shared toolbar, menus,
 // user guide and activation screens in the same black-glass palette.
 namespace Theme
 {
@@ -17,15 +17,15 @@ namespace Theme
 
     inline const juce::Colour brandTop    { 0xff1a4fc4 };
     inline const juce::Colour brandBottom { 0xff11287a };
-    inline const juce::Colour brandBlue   { 0xffff4f7b };   // the series accent: rose glow
-    inline const juce::Colour brandCyan   { 0xffff8aa8 };   // light rose (headings)
-    inline const juce::Colour accent      { 0xffff4f7b };
+    inline const juce::Colour brandBlue   { 0xff2fd8e6 };   // Matte's accent: turquoise glow
+    inline const juce::Colour brandCyan   { 0xff9aeef5 };   // light turquoise (headings)
+    inline const juce::Colour accent      { 0xff2fd8e6 };
     inline const juce::Colour warning     { 0xffffb04a };
 
     // Matte screen tokens.
-    inline const juce::Colour rose        { 0xffff4f7b };
-    inline const juce::Colour roseLight   { 0xffff8aa8 };
-    inline const juce::Colour roseDeep    { 0xff6a1a30 };
+    inline const juce::Colour rose        { 0xff2fd8e6 };   // (name kept from the first draft: the accent)
+    inline const juce::Colour roseLight   { 0xff9aeef5 };
+    inline const juce::Colour roseDeep    { 0xff0b4650 };
     inline const juce::Colour glassTop    { 0xff0d0e12 };
     inline const juce::Colour glassBottom { 0xff050507 };
     inline const juce::Colour metal       { 0xffb8bcc4 };

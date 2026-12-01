@@ -68,6 +68,8 @@ MatteView::MatteView (MatteProcessor& p)
       licence (*p.licence),
       licenceBadge (*p.licence, activationStyle())
 {
+    // Same instrument as Velum, with Matte's turquoise glow instead of rose.
+    Obsidian::setAccent (Theme::accent, Theme::brandCyan, Theme::roseDeep);
     depth.setCaption ("how deep resonances are softened");
     focus.setValueText ([] (float v) { return v < 25.0f ? "surgical" : (v > 75.0f ? "broad" : juce::String (juce::roundToInt (v)) + " %"); });
     speed.setValueText ([] (float v) { return v < 25.0f ? "fast" : (v > 75.0f ? "smooth" : juce::String (juce::roundToInt (v)) + " %"); });

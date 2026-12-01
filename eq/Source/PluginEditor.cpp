@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include <rba/EditorSize.h>
 
 namespace
 {
@@ -268,16 +269,21 @@ PrismEditor::PrismEditor (PrismProcessor& p)
     constexpr double aspect = (double) PrismView::designWidth / (double) PrismView::designHeight;
     setResizable (true, true);
     setResizeLimits (PrismView::designWidth * 6 / 10, PrismView::designHeight * 6 / 10,
-                     PrismView::designWidth * 2, PrismView::designHeight * 2);
+                     PrismView::designWidth * 3, PrismView::designHeight * 3);
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio (aspect);
-    setSize (PrismView::designWidth, PrismView::designHeight);
+    // Opens large (or at the size the user last chose), so knobs and text are easy to read.
+    openScale = rba::EditorSize::initialScale ("Prism", PrismView::designWidth, PrismView::designHeight, 0.6f, 3.0f, p.wrapperType);
+    setSize (juce::roundToInt (PrismView::designWidth * openScale), juce::roundToInt (PrismView::designHeight * openScale));
 
     startTimerHz (60);
 }
 
 PrismEditor::~PrismEditor()
 {
+    const float s = (float) getWidth() / (float) PrismView::designWidth;
+    if (std::abs (s - openScale) > 0.01f)
+        rba::EditorSize::rememberScale ("Prism", s);
     view.setLookAndFeel (nullptr);
 }
 
@@ -285,4 +291,7 @@ void PrismEditor::resized()
 {
     const auto scale = (float) getWidth() / (float) PrismView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
+    // Remember a size the user picked as soon as they pick it (some hosts keep the window alive when closed).
+    if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
+        rba::EditorSize::rememberScaleSoon ("Prism", scale);
 }

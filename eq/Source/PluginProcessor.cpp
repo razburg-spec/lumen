@@ -141,6 +141,8 @@ void PrismProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
 
     if (unlicensed)
         applyEvaluationGaps (buffer, numSamples);
+    guard->noteBlock (numSamples, getSampleRate(), unlicensed, true);
+    guard->process (buffer, guardVoice);
 }
 
 const std::vector<rba::state::Migration>& PrismProcessor::stateMigrations()

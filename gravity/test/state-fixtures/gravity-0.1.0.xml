@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<GravityState rbaStateVersion="1" rbaPluginVersion="0.1.0">
+  <PARAM id="attack" value="0.0"/>
+  <PARAM id="autoGain" value="0.0"/>
+  <PARAM id="color" value="29.0"/>
+  <PARAM id="detector" value="72.0"/>
+  <PARAM id="extKey" value="0.0"/>
+  <PARAM id="makeup" value="4.700000762939453"/>
+  <PARAM id="mix" value="87.0"/>
+  <PARAM id="mode" value="1.0"/>
+  <PARAM id="oversample" value="0.0"/>
+  <PARAM id="ratio" value="0.0"/>
+  <PARAM id="release" value="51.0"/>
+  <PARAM id="releaseMode" value="2.0"/>
+  <PARAM id="scHpf" value="161.0"/>
+  <PARAM id="syncNote" value="8.0"/>
+  <PARAM id="threshold" value="-11.60000038146973"/>
+  <PARAM id="topology" value="0.0"/>
+</GravityState>

@@ -17,6 +17,8 @@ jobs:
           - { plugin: Lumen,  dir: ".",          option: LUMEN_STATE_TEST }
           - { plugin: Chroma, dir: "compressor", option: CHROMA_STATE_TEST }
           - { plugin: Prism,  dir: "eq",         option: PRISM_STATE_TEST }
+          - { plugin: Gravity, dir: "gravity",   option: GRAVITY_STATE_TEST }
+          - { plugin: Vertex,  dir: "vertex",    option: VERTEX_STATE_TEST }
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies
@@ -36,3 +38,14 @@ jobs:
           cmake --build ${{ matrix.dir }}/build-state --target ${{ matrix.plugin }}StateTest
       - name: Load every golden state
         run: xvfb-run -a "$(find ${{ matrix.dir }}/build-state -name ${{ matrix.plugin }}StateTest -type f -perm -u+x | head -1)"
+
+  licence:
+    # Signed-licence verification (shared/rba/Licence.h): real-key fixtures, tampering, wrong computer.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run LicenceTest
+        run: |
+          cmake -S test/licence -B build-licence -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-licence
+          build-licence/LicenceTest

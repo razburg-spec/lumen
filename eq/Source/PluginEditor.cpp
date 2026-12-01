@@ -293,6 +293,6 @@ void PrismEditor::resized()
     const auto scale = (float) getWidth() / (float) PrismView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
     // Remember a size the user picked as soon as they pick it (some hosts keep the window alive when closed).
-    if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
+    if (scale > 0.0f && openScale > 0.0f && std::abs (scale - openScale) > 0.01f)
         rba::EditorSize::rememberScaleSoon ("Prism", scale);
 }

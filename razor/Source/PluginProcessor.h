@@ -44,7 +44,7 @@ public:
     static constexpr int stateVersion = 1;
     static const std::vector<rba::state::Migration>& stateMigrations();
 
-    // Activation through the site account (shared by every Razor instance).
+    // Activation through the site account (shared by every Shear instance).
     juce::SharedResourcePointer<rba::Activation> licence;
 
     RazorEngine::Params currentParams() const;
@@ -62,7 +62,7 @@ private:
     rba::GainReductionMeter* hostGrMeter = nullptr;   // owned by the processor (addParameter)
     std::atomic<int> wantedLatency { 0 };
 
-    // Until Razor is activated on this computer, the track passes unprocessed for 1.5 s every 40 s.
+    // Until Shear is activated on this computer, the track passes unprocessed for 1.5 s every 40 s.
     const juce::uint32 expectedGrant = rba::Activation::grantFor (rba::Activation::thisMachine());
     juce::SharedResourcePointer<rba::Guard> guard;   // independent tamper checks (shared/rba/Guard.h)
     rba::GuardVoice guardVoice;

@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal binary")
 
-project(Razor VERSION 0.1.3 LANGUAGES C CXX)
+project(Razor VERSION 0.1.6 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -42,7 +42,10 @@ juce_add_plugin(Razor
     PLUGIN_MANUFACTURER_CODE Rzau
     PLUGIN_CODE Rzor
     FORMATS ${RAZOR_FORMATS}
-    PRODUCT_NAME "Razor"
+    PRODUCT_NAME "Shear"
+    PLUGIN_NAME "Shear"
+    # Renamed from Razor (2026-12-01). The codes and the bundle id above stay as they were, so hosts
+    # treat Shear as the same plug-in and sessions saved with Razor open it with their settings.
     IS_SYNTH FALSE
     NEEDS_MIDI_INPUT FALSE
     NEEDS_MIDI_OUTPUT FALSE

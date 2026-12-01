@@ -1,4 +1,4 @@
-// Razor inside the Pro Partner Rack: its processor, full interface and collapsed strip, from razor/Source.
+// Shear (formerly Razor) inside the Pro Partner Rack: its processor, full interface and collapsed strip, from razor/Source.
 #include "UnitPrelude.h"
 namespace razor
 {
@@ -48,7 +48,7 @@ namespace
 
     struct RazorUnit : RackUnit
     {
-        juce::String getName() const override { return "Razor"; }
+        juce::String getName() const override { return "Shear"; }
         juce::String getKey() const override { return "razor"; }
         juce::AudioProcessor& getProcessor() override { return processor; }
         std::unique_ptr<UnitPanel> createFull() override { return std::make_unique<RazorFull> (processor); }

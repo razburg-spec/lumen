@@ -11,14 +11,9 @@ namespace
 //==============================================================================
 void ToolButton::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
-    const auto r = getLocalBounds().toFloat().reduced (0.5f);
     const auto enabled = isEnabled();
-    const auto corner = juce::jmin (8.0f, r.getHeight() * 0.5f);
-
-    g.setColour (down ? Theme::line : (highlighted && enabled ? Theme::raised.brighter (0.08f) : Theme::raised));
-    g.fillRoundedRectangle (r, corner);
-    g.setColour (highlighted && enabled ? Theme::faint.brighter (0.3f) : Theme::line);
-    g.drawRoundedRectangle (r, corner, 1.0f);
+    // The series' rectangular 3D key; glyph and label sit on its cap.
+    const auto r = Obsidian::paintKey (g, getLocalBounds().toFloat().reduced (0.5f), highlighted && enabled, down, false, enabled, 4.0f);
 
     const auto colour = ! enabled ? Theme::faint : (highlighted ? Theme::text : Theme::muted);
     g.setColour (colour);
@@ -157,10 +152,16 @@ void PresetBar::mouseDown (const juce::MouseEvent& e)
 void PresetBar::paint (juce::Graphics& g)
 {
     const auto r = nameArea().toFloat().reduced (0.5f);
+    // A recessed rectangular display window.
     g.setColour (Theme::display);
-    g.fillRoundedRectangle (r, 8.0f);
-    g.setColour (hover ? Theme::faint.brighter (0.3f) : Theme::line);
-    g.drawRoundedRectangle (r, 8.0f, 1.0f);
+    g.fillRoundedRectangle (r, 4.0f);
+    g.setGradientFill (juce::ColourGradient (juce::Colours::black.withAlpha (0.6f), r.getX(), r.getY(),
+                                             juce::Colours::transparentBlack, r.getX(), r.getY() + 7.0f, false));
+    g.fillRoundedRectangle (r.withHeight (8.0f), 4.0f);
+    g.setColour (juce::Colours::black.withAlpha (0.85f));
+    g.drawRoundedRectangle (r, 4.0f, 1.0f);
+    g.setColour (hover ? Theme::faint.brighter (0.3f) : juce::Colours::white.withAlpha (0.07f));
+    g.drawLine (r.getX() + 4.0f, r.getBottom() + 0.5f, r.getRight() - 4.0f, r.getBottom() + 0.5f, 1.0f);
 
     auto text = r.reduced (12.0f, 0.0f);
     const auto index = currentIndex();

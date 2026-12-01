@@ -421,6 +421,7 @@ void VelumEngine::configure (const Params& p)
         for (int b = 0; b < n; ++b)
         {
             next[(size_t) b] = activeMap.bands[(size_t) b];
+            next[(size_t) b].freq = juce::jlimit (1500.0f, 18000.0f, activeMap.bands[(size_t) b].freq * std::pow (2.0f, p.senseShift[(size_t) b] / 12.0f));
             next[(size_t) b].rangeDb = activeMap.bands[(size_t) b].rangeDb * p.senseRangeDb;
             next[(size_t) b].octaves = juce::jlimit (0.2f, 2.0f, activeMap.bands[(size_t) b].octaves * widthScale);
         }

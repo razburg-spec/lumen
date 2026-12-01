@@ -61,6 +61,7 @@ private:
     std::array<std::unique_ptr<Pill>, VelumEngine::maxBands> soloKeys, bypassKeys;
     std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>> bandKeyAttachments;
     int shownSenseBands = -1;
+    std::array<float, VelumEngine::maxBands> shownShift {};
     Knob speed, character, follow, lookahead, mix, output;
 
     juce::Rectangle<int> plateArea, headerArea, badgeArea, screenPocket, bandPocket, sidePocket, mainPocket;
@@ -99,7 +100,7 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
     VelumView view;
 
-    float openScale = 1.0f;   // the scale the window opened at (see rba/EditorSize.h)
+    float openScale = 0.0f;   // the scale the window opened at; 0 while constructing (see rba/EditorSize.h)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VelumEditor)
 };

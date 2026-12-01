@@ -99,7 +99,8 @@ juce::StringArray VelumScreen::paramsForNode (int index) const
     if (m == 0) return { ParamID::singleFreq, ParamID::singleWidth, ParamID::singleRange };
     if (m == 1) return index == 0 ? juce::StringArray { ParamID::shFreq, ParamID::shWidth, ParamID::shRange }
                                   : juce::StringArray { ParamID::sFreq, ParamID::sWidth, ParamID::sRange };
-    return {};
+    const auto ns = nodes();
+    return { ParamID::senseShift (index < (int) ns.size() ? ns[(size_t) index].band : index) };   // Sense: only the position (the depth comes from Learn and Range)
 }
 
 std::vector<VelumScreen::Node> VelumScreen::nodes() const
@@ -134,7 +135,7 @@ std::vector<VelumScreen::Node> VelumScreen::nodes() const
 
 int VelumScreen::nodeAt (juce::Point<float> p) const
 {
-    return mode() == 2 ? -1 : anyNodeAt (p);
+    return anyNodeAt (p);
 }
 
 int VelumScreen::anyNodeAt (juce::Point<float> p) const
@@ -382,6 +383,15 @@ void VelumScreen::mouseDrag (const juce::MouseEvent& e)
         auto* p = state.getParameter (id);
         p->setValueNotifyingHost (p->convertTo0to1 (plain));
     };
+    if (mode() == 2)
+    {
+        // Sense: move the learned band left / right (stored as a shift from where Learn put it).
+        const auto map = engine.mapValid.load() ? engine.map() : VelumEngine::defaultMap();
+        const auto band = nodes()[(size_t) dragging].band;
+        if (band < map.numBands)
+            set (ids[0], 12.0f * std::log2 (hzFor (e.position.x) / map.bands[(size_t) band].freq));
+        return;
+    }
     set (ids[0], hzFor (e.position.x));
     set (ids[2], cutForY (e.position.y));
 }
@@ -398,9 +408,20 @@ void VelumScreen::mouseUp (const juce::MouseEvent&)
 void VelumScreen::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
     const int i = nodeAt (e.position);
-    if (i < 0) return;
+    if (i < 0 || mode() == 2) return;
     auto* p = state.getParameter (paramsForNode (i)[1]);
     p->beginChangeGesture();
     p->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, p->getValue() + w.deltaY * 0.15f));
+    p->endChangeGesture();
+}
+
+void VelumScreen::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    // Sense: double-click a node to put the band back where Learn placed it.
+    const int i = mode() == 2 ? nodeAt (e.position) : -1;
+    if (i < 0) return;
+    auto* p = state.getParameter (ParamID::senseShift (nodes()[(size_t) i].band));
+    p->beginChangeGesture();
+    p->setValueNotifyingHost (p->getDefaultValue());
     p->endChangeGesture();
 }

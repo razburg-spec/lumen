@@ -81,6 +81,10 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     {
         layout.add (std::make_unique<APB> (juce::ParameterID { solo (b), 1 }, "Band " + juce::String (b + 1) + " Solo", false));
         layout.add (std::make_unique<APB> (juce::ParameterID { bypass (b), 1 }, "Band " + juce::String (b + 1) + " Bypass", false));
+        layout.add (std::make_unique<APF> (juce::ParameterID { senseShift (b), 1 }, "Sense Band " + juce::String (b + 1) + " Shift",
+                                           Range (-12.0f, 12.0f, 0.01f), 0.0f,
+                                           juce::AudioParameterFloatAttributes().withLabel ("st").withStringFromValueFunction (
+                                               [] (float v, int) { return (v > 0.005f ? "+" : "") + juce::String (v, 2) + " st"; })));
     }
     return layout;
 }

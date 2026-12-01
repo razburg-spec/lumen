@@ -49,6 +49,7 @@ public:
         // Per band slot. Solo: hear only that band (with Delta: only what that band removes).
         // Bypass: the band keeps listening but does not cut.
         std::array<bool, maxBands> solo {}, bypass {};
+        std::array<float, maxBands> senseShift {};   // semitones: the user moves a learned Sense band
         Phase phase = Phase::natural;
     };
 

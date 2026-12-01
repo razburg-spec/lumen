@@ -31,6 +31,7 @@ namespace ParamID
     // Per band slot (1..6; Single uses 1, Dual 1 = Sh and 2 = S, Sense 1..6 low to high). Added in 0.2.0.
     inline juce::String solo (int band)   { return "solo" + juce::String (band + 1); }    // hear this band
     inline juce::String bypass (int band) { return "bypass" + juce::String (band + 1); }  // this band does nothing
+    inline juce::String senseShift (int band) { return "senseShift" + juce::String (band + 1); }  // semitones, moves a Sense band from where Learn put it
 }
 
 namespace Choices

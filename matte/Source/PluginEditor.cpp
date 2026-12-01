@@ -483,9 +483,10 @@ MatteEditor::MatteEditor (MatteProcessor& p)
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio (aspect);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
-    // Raz 2026-12-01: Matte's first-open size is 25% smaller than the shared default.
-    openScale = rba::EditorSize::initialScale ("Matte", MatteView::designWidth, MatteView::designHeight, 0.5f, 3.0f, p.wrapperType, 0.75f);
-    rba::EditorSize::OnScreenCheck::attach (*this, "Matte");
+    // Raz 2026-12-01: Matte opens 25% smaller than the shared default. Key "Matte2" so a size saved
+    // by the first test build does not hide the new default.
+    openScale = rba::EditorSize::initialScale ("Matte2", MatteView::designWidth, MatteView::designHeight, 0.5f, 3.0f, p.wrapperType, 0.75f);
+    rba::EditorSize::OnScreenCheck::attach (*this, "Matte2");
     setSize (juce::roundToInt (MatteView::designWidth * openScale), juce::roundToInt (MatteView::designHeight * openScale));
 
     startTimerHz (60);
@@ -495,7 +496,7 @@ MatteEditor::~MatteEditor()
 {
     const float s = (float) getWidth() / (float) MatteView::designWidth;
     if (std::abs (s - openScale) > 0.01f)
-        rba::EditorSize::rememberScale ("Matte", s);
+        rba::EditorSize::rememberScale ("Matte2", s);
     view.setLookAndFeel (nullptr);
 }
 
@@ -504,5 +505,5 @@ void MatteEditor::resized()
     const auto scale = (float) getWidth() / (float) MatteView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
     if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
-        rba::EditorSize::rememberScaleSoon ("Matte", scale);
+        rba::EditorSize::rememberScaleSoon ("Matte2", scale);
 }

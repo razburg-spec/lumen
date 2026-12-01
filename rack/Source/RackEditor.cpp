@@ -334,8 +334,8 @@ RackEditor::RackEditor (RackProcessor& p)
 
 RackEditor::~RackEditor()
 {
-    if (std::abs (scale - openScale) > 0.01f)
-        rba::EditorSize::rememberScale ("ProPartnerRack", scale);
+    // A size the user chose was already saved in resized(); the scale here may be one the rack
+    // picked itself to fit a tall layout, which is not to be remembered.
     processor.layoutChanged.removeChangeListener (this);
 }
 
@@ -350,7 +350,13 @@ void RackEditor::applyHeight()
     setResizeLimits (RackView::designWidth * 5 / 10, h * 5 / 10, RackView::designWidth * 3, h * 3);
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio ((double) RackView::designWidth / (double) h);
-    setSize (juce::roundToInt (RackView::designWidth * scale), juce::roundToInt (h * scale));
+    // Opening another unit makes the rack taller: keep it on the screen (smaller for now; the
+    // user can still make it larger by hand).
+    float s = scale;
+    if (const int maxH = rba::EditorSize::OnScreenCheck::maxFittingHeight (*this); maxH > 0 && h * s > (float) maxH)
+        s = juce::jmax (0.5f, (float) maxH / (float) h);
+    const juce::ScopedValueSetter<bool> automatic (autoSizing, true);
+    setSize (juce::roundToInt (RackView::designWidth * s), juce::roundToInt (h * s));
     resized();
 }
 
@@ -360,6 +366,6 @@ void RackEditor::resized()
         scale = (float) getWidth() / (float) RackView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
     // Remember a size the user picked as soon as they pick it (some hosts keep the window alive when closed).
-    if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
+    if (! autoSizing && scale > 0.0f && std::abs (scale - openScale) > 0.01f)
         rba::EditorSize::rememberScaleSoon ("ProPartnerRack", scale);
 }

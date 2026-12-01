@@ -181,38 +181,70 @@ namespace Obsidian
     }
 
     //==========================================================================
-    void Pill::paintButton (juce::Graphics& g, bool highlighted, bool down)
+    juce::Rectangle<float> paintKey (juce::Graphics& g, juce::Rectangle<float> r, bool highlighted, bool down, bool lit,
+                                     bool enabled, float radius)
     {
-        auto b = getLocalBounds().toFloat().reduced (2.0f);
-        const float rad = b.getHeight() * 0.5f;
-        const bool on = getToggleState() || alwaysLit;
+        const float travel = 2.0f;                   // how far the cap sinks when pressed
+        auto base = r.withTrimmedBottom (travel);
+        // Soft drop shadow under the key (shorter when pressed).
+        g.setColour (juce::Colours::black.withAlpha (down ? 0.35f : 0.6f));
+        g.fillRoundedRectangle (base.translated (0.0f, down ? 1.5f : 3.0f).expanded (0.5f), radius + 1.0f);
 
-        g.setGradientFill (juce::ColourGradient (juce::Colour (down ? 0xff0c0d10 : 0xff1a1b20), b.getX(), b.getY(),
-                                                 juce::Colour (0xff09090c), b.getX(), b.getBottom(), false));
-        g.fillRoundedRectangle (b, rad);
-        g.setColour (juce::Colours::white.withAlpha (highlighted ? 0.16f : 0.09f));
-        g.drawRoundedRectangle (b.reduced (0.5f), rad, 1.0f);
-        // top sheen
-        g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.08f), b.getX(), b.getY(),
-                                                 juce::Colours::transparentWhite, b.getX(), b.getCentreY(), false));
-        g.fillRoundedRectangle (b.withHeight (b.getHeight() * 0.5f), rad);
+        auto key = down ? base.translated (0.0f, travel) : base;
+        // Dark body: shows as the bevel under the cap.
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1b1c21), key.getX(), key.getY(),
+                                                 juce::Colour (0xff040405), key.getX(), key.getBottom(), false));
+        g.fillRoundedRectangle (key, radius);
 
-        if (on)
+        // The cap: slightly inset, with a taller bevel at the bottom than the top.
+        auto cap = key.reduced (1.5f).withTrimmedBottom (down ? 1.0f : 3.0f);
+        auto top = juce::Colour (down ? 0xff1d1e23 : 0xff2b2c33), bottom = juce::Colour (down ? 0xff111216 : 0xff16171b);
+        if (highlighted && enabled) { top = top.brighter (0.12f); bottom = bottom.brighter (0.08f); }
+        g.setGradientFill (juce::ColourGradient (top, cap.getX(), cap.getY(), bottom, cap.getX(), cap.getBottom(), false));
+        g.fillRoundedRectangle (cap, radius - 1.0f);
+
+        if (lit)
+        {
+            // Rose light coming through the cap, strongest at the top.
+            g.setGradientFill (juce::ColourGradient (Colours::accent.withAlpha (0.30f), cap.getX(), cap.getY(),
+                                                     Colours::accent.withAlpha (0.06f), cap.getX(), cap.getBottom(), false));
+            g.fillRoundedRectangle (cap, radius - 1.0f);
+        }
+
+        // Top edge catches the light; a hairline outline separates the cap from its base.
+        g.setColour (juce::Colours::white.withAlpha (lit ? 0.30f : (down ? 0.07f : 0.17f)));
+        g.drawLine (cap.getX() + radius, cap.getY() + 0.75f, cap.getRight() - radius, cap.getY() + 0.75f, 1.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.8f));
+        g.drawRoundedRectangle (key.reduced (0.25f), radius, 0.8f);
+
+        if (lit)
         {
             juce::Path ring;
-            ring.addRoundedRectangle (b.expanded (1.5f), rad + 1.5f);
-            strokeGlow (g, ring, Colours::accent, 1.6f, 6.0f);
+            ring.addRoundedRectangle (key.expanded (1.5f), radius + 1.5f);
+            strokeGlow (g, ring, Colours::accent, 1.4f, 5.0f);
         }
+        if (! enabled)
+        {
+            g.setColour (Colours::background.withAlpha (0.45f));
+            g.fillRoundedRectangle (key, radius);
+        }
+        return cap;
+    }
+
+    void Pill::paintButton (juce::Graphics& g, bool highlighted, bool down)
+    {
+        const bool on = getToggleState() || alwaysLit;
+        auto cap = paintKey (g, getLocalBounds().toFloat().reduced (2.0f), highlighted, down || getToggleState(), on, isEnabled());
         if (progress >= 0.0f)
         {
-            auto bar = b.reduced (rad * 0.6f, 0.0f).withTop (b.getBottom() - 4.0f).withHeight (2.0f);
+            auto bar = cap.reduced (10.0f, 0.0f).withTop (cap.getBottom() - 5.0f).withHeight (2.0f);
             g.setColour (Colours::accentDeep);
-            g.fillRoundedRectangle (bar, 1.0f);
+            g.fillRect (bar);
             g.setColour (Colours::accent);
-            g.fillRoundedRectangle (bar.withWidth (bar.getWidth() * juce::jlimit (0.0f, 1.0f, progress)), 1.0f);
+            g.fillRect (bar.withWidth (bar.getWidth() * juce::jlimit (0.0f, 1.0f, progress)));
         }
         g.setColour (on ? juce::Colours::white : (isEnabled() ? Colours::text : Colours::faint));
-        drawTracked (g, getButtonText().toUpperCase(), b, semi (juce::jmin (13.0f, b.getHeight() * 0.36f)), 0.14f, juce::Justification::centred);
+        drawTracked (g, getButtonText().toUpperCase(), cap, semi (juce::jmin (13.0f, cap.getHeight() * 0.38f)), 0.14f, juce::Justification::centred);
     }
 
     //==========================================================================
@@ -230,31 +262,24 @@ namespace Obsidian
 
     void Segments::paint (juce::Graphics& g)
     {
+        // A recessed rectangular tray holding one 3D key per choice; the chosen key is pressed and lit.
         auto b = getLocalBounds().toFloat().reduced (1.0f);
-        const float rad = b.getHeight() * 0.5f;
         g.setColour (Colours::well);
-        g.fillRoundedRectangle (b, rad);
-        g.setColour (juce::Colours::black.withAlpha (0.7f));
-        g.drawRoundedRectangle (b.translated (0.0f, 1.0f), rad, 1.5f);
+        g.fillRoundedRectangle (b, 6.0f);
+        g.setColour (juce::Colours::black.withAlpha (0.8f));
+        g.drawRoundedRectangle (b.reduced (0.5f), 6.0f, 1.2f);
         g.setColour (juce::Colours::white.withAlpha (0.06f));
-        g.drawRoundedRectangle (b, rad, 1.0f);
+        g.drawLine (b.getX() + 6.0f, b.getBottom() - 0.5f, b.getRight() - 6.0f, b.getBottom() - 0.5f, 1.0f);
 
-        const float w = b.getWidth() / (float) labels.size();
+        const auto inner = b.reduced (4.0f);
+        const float w = inner.getWidth() / (float) labels.size();
         for (int i = 0; i < labels.size(); ++i)
         {
-            auto seg = juce::Rectangle<float> (b.getX() + w * (float) i, b.getY(), w, b.getHeight());
-            if (i == current)
-            {
-                auto pill = seg.reduced (4.0f);
-                g.setGradientFill (juce::ColourGradient (juce::Colour (0xff22232a), pill.getX(), pill.getY(),
-                                                         juce::Colour (0xff0e0f12), pill.getX(), pill.getBottom(), false));
-                g.fillRoundedRectangle (pill, pill.getHeight() * 0.5f);
-                juce::Path ring;
-                ring.addRoundedRectangle (pill, pill.getHeight() * 0.5f);
-                strokeGlow (g, ring, Colours::accent.withAlpha (0.85f), 1.2f, 4.0f);
-            }
-            g.setColour (i == current ? juce::Colours::white : Colours::muted);
-            drawTracked (g, labels[i].toUpperCase(), seg, semi (juce::jmin (13.0f, b.getHeight() * 0.32f)), 0.16f, juce::Justification::centred);
+            auto seg = juce::Rectangle<float> (inner.getX() + w * (float) i, inner.getY(), w, inner.getHeight()).reduced (2.0f, 0.0f);
+            const bool sel = i == current;
+            auto cap = paintKey (g, seg, hover == i, sel, sel, isEnabled(), 4.0f);
+            g.setColour (sel ? juce::Colours::white : Colours::muted);
+            drawTracked (g, labels[i].toUpperCase(), cap, semi (juce::jmin (13.0f, cap.getHeight() * 0.42f)), 0.16f, juce::Justification::centred);
         }
     }
 
@@ -262,6 +287,12 @@ namespace Obsidian
     {
         const int i = juce::jlimit (0, labels.size() - 1, (int) (e.position.x / ((float) getWidth() / (float) labels.size())));
         attachment.setValueAsCompleteGesture ((float) i);
+    }
+
+    void Segments::mouseMove (const juce::MouseEvent& e)
+    {
+        const int i = juce::jlimit (0, labels.size() - 1, (int) (e.position.x / ((float) getWidth() / (float) labels.size())));
+        if (i != hover) { hover = i; repaint(); }
     }
 
     void brandMark (juce::Graphics& g, juce::Rectangle<float> area)

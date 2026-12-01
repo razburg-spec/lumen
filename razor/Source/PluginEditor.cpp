@@ -90,7 +90,7 @@ RazorView::RazorView (RazorProcessor& p)
     lowBand.slider.setTooltip ("Low band's own ceiling, relative to Ceiling. Lower: the low end is clipped first. Higher: it is left to the final stage");
     highBand.slider.setTooltip ("High band's own ceiling, relative to Ceiling. Lower both bands to stop the bass from distorting the top");
     bands.setTooltip ("Split Bands: clip the lows and the highs separately before the final clipper (less intermodulation)");
-    oversample.slider.setTooltip ("Oversampling while you play. Above 1x Razor also uses anti-derivative anti-aliasing");
+    oversample.slider.setTooltip ("Oversampling while you play. Above 1x Shear also uses anti-derivative anti-aliasing");
     renderOs.slider.setTooltip ("Oversampling when the host renders offline (bounce / export). = uses the real-time setting");
     stereo.slider.setTooltip ("L/R: each channel clipped on its own. M/S: only the centre is clipped, the sides stay clean");
     levelMatch.setTooltip ("Level Match: takes the Drive back out, so you judge the clipping and not just louder");
@@ -204,7 +204,7 @@ void RazorView::paint (juce::Graphics& g)
     drawBrandMark (g, juce::Rectangle<float> (16.0f, 11.0f, 28.0f, 28.0f));
     g.setColour (Theme::text);
     g.setFont (Theme::font (17.0f, true).withExtraKerningFactor (0.28f));
-    g.drawText ("RAZOR", juce::Rectangle<float> (54.0f, 8.0f, 160.0f, 20.0f), juce::Justification::centredLeft, false);
+    g.drawText ("SHEAR", juce::Rectangle<float> (54.0f, 8.0f, 160.0f, 20.0f), juce::Justification::centredLeft, false);
     g.setColour (Theme::brandCyan.withAlpha (0.85f));
     g.setFont (Theme::caps (8.5f, 0.22f));
     g.drawText ("RAZ BURG AUDIOCRAFTS", juce::Rectangle<float> (55.0f, 28.0f, 200.0f, 12.0f), juce::Justification::centredLeft, false);
@@ -239,7 +239,7 @@ void RazorView::paint (juce::Graphics& g)
         auto s = modeSection.toFloat().reduced (16.0f, 12.0f);
         g.setColour (Theme::legend);
         g.setFont (Theme::font (24.0f, true).withExtraKerningFactor (0.30f));
-        g.drawText ("RAZOR", s.removeFromTop (28.0f), juce::Justification::centredLeft, false);
+        g.drawText ("SHEAR", s.removeFromTop (28.0f), juce::Justification::centredLeft, false);
         g.setColour (Theme::scale);
         g.setFont (Theme::caps (9.0f, 0.22f));
         g.drawText ("OVERSAMPLED CLIPPER", s.removeFromTop (14.0f), juce::Justification::centredLeft, false);
@@ -262,7 +262,7 @@ void RazorView::paint (juce::Graphics& g)
     auto footer = getLocalBounds().removeFromBottom (footerHeight).reduced (18, 0).toFloat();
     g.setFont (Theme::caps (9.5f, 0.14f));
     g.setColour (Theme::faint);
-    g.drawText (juce::String::fromUTF8 ("RAZ BURG AUDIOCRAFTS  \xc2\xb7  RAZOR ") + JucePlugin_VersionString, footer, juce::Justification::centredLeft, false);
+    g.drawText (juce::String::fromUTF8 ("RAZ BURG AUDIOCRAFTS  \xc2\xb7  SHEAR ") + JucePlugin_VersionString, footer, juce::Justification::centredLeft, false);
     if (! update.isVisible())
     {
         g.setFont (Theme::font (11.0f));
@@ -435,6 +435,6 @@ void RazorEditor::resized()
     const auto scale = (float) getWidth() / (float) RazorView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
     // Remember a size the user picked as soon as they pick it (some hosts keep the window alive when closed).
-    if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
+    if (scale > 0.0f && openScale > 0.0f && std::abs (scale - openScale) > 0.01f)
         rba::EditorSize::rememberScaleSoon ("Razor", scale);
 }

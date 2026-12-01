@@ -1,6 +1,6 @@
-# Razor User Guide
+# Shear User Guide
 
-Razor is an oversampled clipper. It shaves the peaks off a mix, a drum bus or a single sound so you get more level, density and edge, and it shows you exactly what it cuts and where. It opens transparent (no drive, ceiling at 0 dBFS), so nothing changes until you turn up Drive or the track goes over the ceiling.
+Shear is an oversampled clipper. It shaves the peaks off a mix, a drum bus or a single sound so you get more level, density and edge, and it shows you exactly what it cuts and where. It opens transparent (no drive, ceiling at 0 dBFS), so nothing changes until you turn up Drive or the track goes over the ceiling.
 
 ## The curve
 
@@ -37,11 +37,11 @@ Press On to split the signal into a low and a high band and clip each against it
 
 ## Quality
 
-- Oversample: oversampling while you play (1x to 16x). Above 1x, Razor also uses anti-derivative anti-aliasing (ADAA) in the clipper, so at 4x the harmonics that fold back are already about 80 dB down.
+- Oversample: oversampling while you play (1x to 16x). Above 1x, Shear also uses anti-derivative anti-aliasing (ADAA) in the clipper, so at 4x the harmonics that fold back are already about 80 dB down.
 - Offline: oversampling when the host renders (bounce or export): = (same as real time), 8x, 16x or 32x. The latency is the same at every factor, so real time and offline line up exactly.
 - Stereo: L/R clips each channel on its own. M/S clips only the centre (the mid), against whatever room the sides leave under the ceiling, so the stereo sides stay clean and the image does not smear.
 
-The line at the bottom shows the oversampling in use and the latency Razor reports to the host.
+The line at the bottom shows the oversampling in use and the latency Shear reports to the host.
 
 ## Meters
 

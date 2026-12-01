@@ -58,7 +58,7 @@ private:
     rba::ActivationBadge licenceBadge;
     std::unique_ptr<rba::ActivationPanel> activation;
 
-    rba::UpdateBanner update { "Razor", "razor", JucePlugin_VersionString,
+    rba::UpdateBanner update { "Shear", "razor", JucePlugin_VersionString,
                                { Theme::surface, Theme::line, Theme::text, Theme::muted, Theme::amber } };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RazorView)
@@ -80,7 +80,7 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
     RazorView view;
 
-    float openScale = 1.0f;   // the scale the window opened at (see rba/EditorSize.h)
+    float openScale = 0.0f;   // the scale the window opened at (0 until it has opened: nothing is remembered before)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RazorEditor)
 };

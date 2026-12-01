@@ -1,4 +1,4 @@
-# Razor
+# Shear (formerly Razor)
 
 Oversampled clipper, third plug-in of the Pro Partner Pack (paid subscription). JUCE 8, AAX / VST3 / AU / Standalone.
 

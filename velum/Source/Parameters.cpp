@@ -74,8 +74,13 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     layout.add (percent (mix, "Mix", 100.0f));
     layout.add (std::make_unique<APF> (juce::ParameterID { output, 1 }, "Output", Range (-12.0f, 12.0f, 0.1f), 0.0f,
                                        unit ("dB").withStringFromValueFunction (dbString)));
-    layout.add (std::make_unique<APB> (juce::ParameterID { listen, 1 }, "Listen", false));
+    layout.add (std::make_unique<APB> (juce::ParameterID { listen, 1 }, "Delta", false));
     layout.add (std::make_unique<APC> (juce::ParameterID { stereo, 1 }, "Stereo", Choices::stereo(), 0));
     layout.add (std::make_unique<APC> (juce::ParameterID { phase, 1 }, "Phase", Choices::phases(), 1));
+    for (int b = 0; b < 6; ++b)
+    {
+        layout.add (std::make_unique<APB> (juce::ParameterID { solo (b), 1 }, "Band " + juce::String (b + 1) + " Solo", false));
+        layout.add (std::make_unique<APB> (juce::ParameterID { bypass (b), 1 }, "Band " + juce::String (b + 1) + " Bypass", false));
+    }
     return layout;
 }

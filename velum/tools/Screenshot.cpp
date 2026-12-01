@@ -45,6 +45,11 @@ int main (int argc, char** argv)
     set (*proc, ParamID::mode, (float) mode);
     set (*proc, ParamID::amount, 55.0f);
     set (*proc, ParamID::senseRange, 12.0f);
+    if (std::getenv ("VELUM_SHOT_BANDKEYS") != nullptr)   // show Solo on band 2 and Bypass on band 1
+    {
+        set (*proc, ParamID::solo (1), 1.0f);
+        if (mode > 0) set (*proc, ParamID::bypass (0), 1.0f);
+    }
 
     const double sr = 48000.0;
     proc->setPlayConfigDetails (2, 2, sr, 512);

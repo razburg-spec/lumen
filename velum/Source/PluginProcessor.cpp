@@ -6,7 +6,7 @@ VelumProcessor::VelumProcessor()
                           .withInput ("Input", juce::AudioChannelSet::stereo(), true)
                           .withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
-    auto raw = [this] (const char* id) { return apvts.getRawParameterValue (id); };
+    auto raw = [this] (const juce::String& id) { return apvts.getRawParameterValue (id); };
     mode = raw (ParamID::mode);               amount = raw (ParamID::amount);
     singleFreq = raw (ParamID::singleFreq);   singleWidth = raw (ParamID::singleWidth);
     singleRange = raw (ParamID::singleRange); wide = raw (ParamID::wide);
@@ -16,6 +16,7 @@ VelumProcessor::VelumProcessor()
     character = raw (ParamID::character);     follow = raw (ParamID::follow);
     lookahead = raw (ParamID::lookahead);     mix = raw (ParamID::mix);
     output = raw (ParamID::output);           listen = raw (ParamID::listen);
+    for (int b = 0; b < VelumEngine::maxBands; ++b) { solo[(size_t) b] = raw (ParamID::solo (b)); bypass[(size_t) b] = raw (ParamID::bypass (b)); }
     stereo = raw (ParamID::stereo);           phase = raw (ParamID::phase);
 
     // Gain reduction shown in the host's own mixer (Pro Tools: the bar next to the channel meter).
@@ -65,6 +66,11 @@ VelumEngine::Params VelumProcessor::currentParams() const
     p.mix = mix->load() / 100.0f;
     p.outputDb = output->load();
     p.listen = listen->load() > 0.5f;
+    for (int b = 0; b < VelumEngine::maxBands; ++b)
+    {
+        p.solo[(size_t) b] = solo[(size_t) b]->load() > 0.5f;
+        p.bypass[(size_t) b] = bypass[(size_t) b]->load() > 0.5f;
+    }
     p.midSide = stereo->load() > 0.5f;
     p.phase = (VelumEngine::Phase) juce::jlimit (0, 2, juce::roundToInt (phase->load()));
     return p;

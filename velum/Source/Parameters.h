@@ -24,9 +24,13 @@ namespace ParamID
     inline constexpr auto lookahead   = "lookahead";   // ms
     inline constexpr auto mix         = "mix";         // %
     inline constexpr auto output      = "output";      // dB
-    inline constexpr auto listen      = "listen";      // hear only what is removed
+    inline constexpr auto listen      = "listen";      // Delta: hear only what is removed (shown as DELTA)
     inline constexpr auto stereo      = "stereo";      // Linked / Mid-Side
     inline constexpr auto phase       = "phase";       // Zero Latency / Natural / Linear
+
+    // Per band slot (1..6; Single uses 1, Dual 1 = Sh and 2 = S, Sense 1..6 low to high). Added in 0.2.0.
+    inline juce::String solo (int band)   { return "solo" + juce::String (band + 1); }    // hear this band
+    inline juce::String bypass (int band) { return "bypass" + juce::String (band + 1); }  // this band does nothing
 }
 
 namespace Choices

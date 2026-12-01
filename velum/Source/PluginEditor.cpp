@@ -13,7 +13,7 @@ namespace
     rba::ActivationStyle activationStyle()
     {
         rba::ActivationStyle s { Theme::bg, Theme::surface, Theme::raised, Theme::line, Theme::text, Theme::muted, Theme::faint,
-                                 Theme::accent, Theme::brandTop, Theme::brandBottom, Theme::brandCyan, Theme::warning, {} };
+                                 Theme::accent, Theme::brandTop, Theme::brandBottom, Theme::brandCyan, Theme::warning, {}, {} };
         s.drawLogo = [] (juce::Graphics& g, juce::Rectangle<float> area) { Obsidian::brandMark (g, area); };
         // The series' rectangular 3D keys, also for Activate and the activation screen.
         s.paintButtonBody = [] (juce::Graphics& g, juce::Rectangle<float> r, bool highlighted, bool down, bool lit, juce::Colour)
@@ -94,8 +94,10 @@ VelumView::VelumView (VelumProcessor& p)
                       "Right-click: copy the learned bands to Dual or Single.");
     amount.slider.setTooltip ("How hard sibilance is reduced. 0 % = nothing happens. Detection is relative to the voice, so it works at any level");
     screen.setTooltip ("Grey: input spectrum. Rose: output. The rose curve is what Velum takes away right now.\n"
-                       "Single / Dual: drag a node (left-right = frequency, up-down = depth, wheel = width)");
-    listen.setTooltip ("Listen: hear only what Velum removes");
+                       "Single / Dual: drag a node (left-right = frequency, up-down = depth, wheel = width).\n"
+                       "Right-click a node: Solo / Bypass that band. Alt-click: Solo");
+    listen.setTooltip ("Delta: hear only what Velum removes, in every mode.\n"
+                       "Together with a band's Solo: hear only what that band removes");
     midSide.setTooltip ("Mid / Side: treat the centre and the sides separately (off: both channels linked)");
     wide.setTooltip ("Wide: on each sibilant, turn the whole voice down instead of only the band (a classic broadband de-esser)");
     toDual.setTooltip ("Copy the learned map to Dual: the strongest Sh and S regions become the two bands");
@@ -113,6 +115,24 @@ VelumView::VelumView (VelumProcessor& p)
     lookahead.slider.setTooltip ("How far ahead Velum looks so it meets each sibilant on time (not used with ZERO)");
     mix.slider.setTooltip ("Blend with the untreated signal");
     output.slider.setTooltip ("Output level");
+
+    for (int b = 0; b < VelumEngine::maxBands; ++b)
+    {
+        soloKeys[(size_t) b] = std::make_unique<Pill> ("S");
+        bypassKeys[(size_t) b] = std::make_unique<Pill> ("Off");
+        auto& so = *soloKeys[(size_t) b];
+        auto& by = *bypassKeys[(size_t) b];
+        so.setClickingTogglesState (true);
+        by.setClickingTogglesState (true);
+        so.setTooltip ("Solo: hear only this band (the part of the voice it works on).\n"
+                       "With Delta on: hear only what this band removes. Several bands can be soloed together");
+        by.setTooltip ("Bypass: this band stops cutting, the other bands keep working");
+        bandKeyAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, ParamID::solo (b), so));
+        bandKeyAttachments.push_back (std::make_unique<juce::AudioProcessorValueTreeState::ButtonAttachment> (p.apvts, ParamID::bypass (b), by));
+        so.onStateChange = by.onStateChange = [this] { screen.repaint(); };
+        addChildComponent (so);
+        addChildComponent (by);
+    }
 
     midSide.setClickingTogglesState (false);
     midSide.onClick = [this] { stereoAttachment.setValueAsCompleteGesture (midSide.getToggleState() ? 0.0f : 1.0f); };
@@ -174,6 +194,7 @@ void VelumView::updateModeControls()
         k->setVisible (m == 1);
     senseRange.setVisible (m == 2);
     toDual.setVisible (m == 2);
+    layoutBandKeys();
     repaint();
 }
 
@@ -319,6 +340,11 @@ void VelumView::poll()
         shownLearnState = ls;
         repaint (bandPocket);
     }
+    if (mode() == 2 && senseMap().numBands != shownSenseBands)
+    {
+        layoutBandKeys();
+        repaint (bandPocket);
+    }
     screen.refresh();
 }
 
@@ -416,7 +442,7 @@ void VelumView::paint (juce::Graphics& g)
             title = "SENSE";
             const auto map = processor.getEngine().map();
             right = map.valid() ? juce::String (map.numBands) + (map.numBands == 1 ? " band" : " bands") + " learned from this voice"
-                                : "learns the voice on the first playback";
+                                : "general map until it learns the voice";
         }
         pocketTitle (g, bandPocket, title, right);
     }
@@ -425,42 +451,30 @@ void VelumView::paint (juce::Graphics& g)
         // Sense: list the learned bands between the Range knob and Copy to Dual.
         if (m == 2)
         {
-            const auto map = processor.getEngine().map();
-            auto area = juce::Rectangle<float> ((float) senseRange.getRight() + 24.0f, (float) bandPocket.getY() + 36.0f,
-                                                (float) toDual.getX() - (float) senseRange.getRight() - 48.0f, (float) bandPocket.getHeight() - 48.0f);
-            if (map.valid())
+            const auto map = senseMap();
+            const bool learned = processor.getEngine().mapValid.load();
+            for (int i = 0; i < map.numBands; ++i)
             {
-                const float w = area.getWidth() / (float) juce::jmax (4, map.numBands);
-                for (int i = 0; i < map.numBands; ++i)
-                {
-                    const auto& b = map.bands[(size_t) i];
-                    auto cell = area.withX (area.getX() + w * (float) i).withWidth (w - 8.0f);
-                    g.setColour (C::glass);
-                    g.fillRoundedRectangle (cell, 8.0f);
-                    g.setColour (C::accent.withAlpha (0.25f + 0.55f * b.rangeDb));
-                    g.drawRoundedRectangle (cell.reduced (0.5f), 8.0f, 1.0f);
-                    auto t = cell.reduced (6.0f, 8.0f);
-                    g.setColour (C::accent);
-                    Obsidian::drawTracked (g, VelumEngine::bandName (b.freq).toUpperCase(), t.removeFromTop (16.0f), Obsidian::semi (11.0f), 0.2f, juce::Justification::centred);
-                    g.setColour (C::text);
-                    g.setFont (Obsidian::mono (12.0f));
-                    g.drawText (b.freq >= 10000.0f ? juce::String (b.freq / 1000.0f, 1) + "k" : juce::String (b.freq / 1000.0f, 2) + "k",
-                                t.removeFromTop (18.0f), juce::Justification::centred, false);
-                    // weight bar
-                    auto bar2 = t.removeFromTop (14.0f).reduced (6.0f, 5.0f);
-                    g.setColour (C::line);
-                    g.fillRoundedRectangle (bar2, 2.0f);
-                    g.setColour (C::accent);
-                    g.fillRoundedRectangle (bar2.withWidth (bar2.getWidth() * juce::jlimit (0.05f, 1.0f, b.rangeDb)), 2.0f);
-                }
-            }
-            else
-            {
-                g.setColour (C::muted);
-                g.setFont (Obsidian::medium (13.0f));
-                g.drawFittedText ("Play 10-20 seconds of the vocal. Velum listens to the sibilants and places its own narrow bands.\n"
-                                  "Until then it works with a general map.",
-                                  area.toNearestInt(), juce::Justification::centredLeft, 3);
+                const auto& b = map.bands[(size_t) i];
+                const bool off = bypassKeys[(size_t) i]->getToggleState();
+                auto cell = senseCell (i, map.numBands);
+                g.setColour (C::glass);
+                g.fillRoundedRectangle (cell, 8.0f);
+                g.setColour (C::accent.withAlpha ((learned ? 0.25f + 0.55f * b.rangeDb : 0.18f) * (off ? 0.4f : 1.0f)));
+                g.drawRoundedRectangle (cell.reduced (0.5f), 8.0f, 1.0f);
+                auto t = cell.reduced (6.0f, 5.0f);
+                g.setColour (off ? C::faint : C::accent);
+                Obsidian::drawTracked (g, VelumEngine::bandName (b.freq).toUpperCase(), t.removeFromTop (14.0f), Obsidian::semi (10.5f), 0.2f, juce::Justification::centred);
+                g.setColour (off ? C::faint : C::text);
+                g.setFont (Obsidian::mono (12.0f));
+                g.drawText (b.freq >= 10000.0f ? juce::String (b.freq / 1000.0f, 1) + "k" : juce::String (b.freq / 1000.0f, 2) + "k",
+                            t.removeFromTop (16.0f), juce::Justification::centred, false);
+                // weight bar
+                auto bar2 = t.removeFromTop (12.0f).reduced (6.0f, 4.0f);
+                g.setColour (C::line);
+                g.fillRoundedRectangle (bar2, 2.0f);
+                g.setColour (off ? C::faint : C::accent);
+                g.fillRoundedRectangle (bar2.withWidth (bar2.getWidth() * juce::jlimit (0.05f, 1.0f, b.rangeDb)), 2.0f);
             }
         }
     }
@@ -488,6 +502,77 @@ void VelumView::paint (juce::Graphics& g)
         g.setFont (Obsidian::medium (11.0f));
         g.drawText (juce::String::fromUTF8 ("Double-click a knob: reset  \xc2\xb7  Shift-drag: fine  \xc2\xb7  Right-click Learn: copy bands"),
                     footer, juce::Justification::centredRight, false);
+    }
+}
+
+VelumEngine::LearnMap VelumView::senseMap() const
+{
+    auto& e = processor.getEngine();
+    return e.mapValid.load() ? e.map() : VelumEngine::defaultMap();
+}
+
+juce::Rectangle<float> VelumView::senseCell (int i, int count) const
+{
+    // Between the Range knob and Copy to Dual.
+    auto area = juce::Rectangle<float> ((float) senseRange.getRight() + 24.0f, (float) bandPocket.getY() + 32.0f,
+                                        (float) toDual.getX() - (float) senseRange.getRight() - 48.0f, (float) bandPocket.getHeight() - 40.0f);
+    const float w = area.getWidth() / (float) juce::jmax (4, count);
+    return area.withX (area.getX() + w * (float) i).withWidth (w - 8.0f);
+}
+
+void VelumView::layoutBandKeys()
+{
+    if (soloKeys[0] == nullptr)
+        return;   // still constructing
+    const int m = mode();
+    int solos = 0, bypasses = 0;
+    auto row = bandPocket.withTrimmedTop (26).withTrimmedBottom (6).reduced (12, 0);
+    if (m == 0)
+    {
+        // Single: Solo under Wide.
+        auto slot = row.removeFromRight (200);
+        soloKeys[0]->setButtonText ("Solo");
+        soloKeys[0]->setBounds (slot.withSizeKeepingCentre (128, 34).translated (0, 22));
+        solos = 1;
+    }
+    else if (m == 1)
+    {
+        // Dual: a Solo / Bypass column at the right of each group (Sh, then S).
+        auto a = row;
+        auto left = a.removeFromLeft (a.getWidth() / 2 - 10);
+        a.removeFromLeft (20);
+        for (int b = 0; b < 2; ++b)
+        {
+            auto col = (b == 0 ? left : a).removeFromRight (78).withSizeKeepingCentre (74, 76);
+            soloKeys[(size_t) b]->setButtonText ("Solo");
+            bypassKeys[(size_t) b]->setButtonText ("Bypass");
+            soloKeys[(size_t) b]->setBounds (col.removeFromTop (36));
+            col.removeFromTop (4);
+            bypassKeys[(size_t) b]->setBounds (col.removeFromTop (36));
+        }
+        solos = bypasses = 2;
+    }
+    else
+    {
+        // Sense: S and Off at the bottom of each band's cell.
+        const int n = senseMap().numBands;
+        shownSenseBands = n;
+        for (int b = 0; b < n; ++b)
+        {
+            auto keys = senseCell (b, n).reduced (4.0f, 4.0f);
+            keys = keys.removeFromBottom (30.0f);
+            const float half = keys.getWidth() * 0.5f;
+            soloKeys[(size_t) b]->setButtonText (half >= 44.0f ? "Solo" : "S");
+            bypassKeys[(size_t) b]->setButtonText ("Off");
+            soloKeys[(size_t) b]->setBounds (keys.removeFromLeft (half - 1.0f).toNearestInt());
+            bypassKeys[(size_t) b]->setBounds (keys.withTrimmedLeft (1.0f).toNearestInt());
+        }
+        solos = bypasses = n;
+    }
+    for (int b = 0; b < VelumEngine::maxBands; ++b)
+    {
+        soloKeys[(size_t) b]->setVisible (b < solos);
+        bypassKeys[(size_t) b]->setVisible (b < bypasses);
     }
 }
 
@@ -559,13 +644,15 @@ void VelumView::resized()
             auto a = row;
             auto pillSlot = a.removeFromRight (200);
             slots (a, { &singleFreq, &singleWidth, &singleRange });
-            wide.setBounds (pillSlot.withSizeKeepingCentre (128, 38).translated (0, -6));
+            wide.setBounds (pillSlot.withSizeKeepingCentre (128, 34).translated (0, -20));
         }
         // Dual: Sh group | S group, with a gap between.
         {
             auto a = row;
             auto left = a.removeFromLeft (a.getWidth() / 2 - 10);
             a.removeFromLeft (20);
+            left.removeFromRight (78);   // Solo / Bypass column (layoutBandKeys)
+            a.removeFromRight (78);
             slots (left, { &shFreq, &shWidth, &shRange });
             slots (a, { &sFreq, &sWidth, &sRange });
         }
@@ -576,6 +663,7 @@ void VelumView::resized()
             toDual.setBounds (a.removeFromRight (170).withSizeKeepingCentre (150, 38).translated (0, -6));
         }
     }
+    layoutBandKeys();
 
     // Dynamics row.
     {

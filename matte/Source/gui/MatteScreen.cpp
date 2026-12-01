@@ -1,0 +1,359 @@
+#include "MatteScreen.h"
+
+namespace
+{
+    constexpr float minHz = 20.0f, maxHz = 20000.0f;
+    constexpr float specTop = 6.0f, specBottom = -90.0f;
+    constexpr float cutRange = 12.0f;
+
+    juce::String hzText (float hz)
+    {
+        if (hz >= 1000.0f)
+            return juce::String (hz / 1000.0f, hz >= 10000.0f ? 1 : (hz >= 2000.0f ? 1 : 2)).trimCharactersAtEnd ("0").trimCharactersAtEnd (".") + "k";
+        return juce::String (juce::roundToInt (hz));
+    }
+}
+
+MatteScreen::MatteScreen (MatteProcessor& p)
+    : processor (p),
+      lowAttachment (*p.apvts.getParameter (ParamID::rangeLow), [this] (float v) { lowHz = v; repaint(); }),
+      highAttachment (*p.apvts.getParameter (ParamID::rangeHigh), [this] (float v) { highHz = v; repaint(); })
+{
+    lowAttachment.sendInitialUpdate();
+    highAttachment.sendInitialUpdate();
+    shown.inDb.fill (specBottom);
+    shown.outDb.fill (specBottom);
+    refreshNodes();
+}
+
+void MatteScreen::resized()
+{
+    auto r = getLocalBounds().toFloat().reduced (14.0f, 12.0f);
+    strip = r.removeFromBottom (64.0f);
+    r.removeFromBottom (6.0f);
+    plot = r;
+}
+
+float MatteScreen::xForHz (float hz) const
+{
+    return plot.getX() + plot.getWidth() * std::log (juce::jlimit (minHz, maxHz, hz) / minHz) / std::log (maxHz / minHz);
+}
+
+float MatteScreen::hzForX (float x) const
+{
+    return minHz * std::pow (maxHz / minHz, juce::jlimit (0.0f, 1.0f, (x - plot.getX()) / plot.getWidth()));
+}
+
+float MatteScreen::yForDb (float db) const
+{
+    return juce::jmap (juce::jlimit (specBottom, specTop, db), specTop, specBottom, plot.getY() + 40.0f, plot.getBottom());
+}
+
+float MatteScreen::yForCut (float cut) const
+{
+    const float base = plot.getY() + 40.0f;
+    return base + juce::jlimit (0.0f, cutRange, cut) / cutRange * plot.getHeight() * 0.42f;
+}
+
+juce::Path MatteScreen::smoothPath (const float* v, bool spectrum) const
+{
+    // Catmull-Rom spline through every display point, as cubic Bezier segments.
+    const int n = MatteEngine::displayPoints;
+    std::vector<juce::Point<float>> pts ((size_t) n);
+    for (int i = 0; i < n; ++i)
+        pts[(size_t) i] = { xForHz (MatteEngine::displayHz (i)), spectrum ? yForDb (v[i]) : yForCut (v[i]) };
+
+    juce::Path p;
+    p.startNewSubPath (pts[0]);
+    for (int i = 0; i + 1 < n; ++i)
+    {
+        const auto p0 = pts[(size_t) juce::jmax (0, i - 1)], p1 = pts[(size_t) i], p2 = pts[(size_t) i + 1], p3 = pts[(size_t) juce::jmin (n - 1, i + 2)];
+        const juce::Point<float> c1 (p1.x + (p2.x - p0.x) / 6.0f, p1.y + (p2.y - p0.y) / 6.0f);
+        const juce::Point<float> c2 (p2.x - (p3.x - p1.x) / 6.0f, p2.y - (p3.y - p1.y) / 6.0f);
+        p.cubicTo (c1, c2, p2);
+    }
+    return p;
+}
+
+void MatteScreen::refreshNodes()
+{
+    nodes = processor.getNodes();
+    repaint();
+}
+
+void MatteScreen::poll()
+{
+    if (processor.getEngine().readDisplay (target))
+        haveData = true;
+    if (! haveData)
+        return;
+    // Ease toward the newest frame so the curves glide instead of jumping.
+    constexpr float k = 0.35f;
+    for (int i = 0; i < MatteEngine::displayPoints; ++i)
+    {
+        shown.inDb[(size_t) i] += k * (target.inDb[(size_t) i] - shown.inDb[(size_t) i]);
+        shown.outDb[(size_t) i] += k * (target.outDb[(size_t) i] - shown.outDb[(size_t) i]);
+        shown.cutDb[(size_t) i] += k * (target.cutDb[(size_t) i] - shown.cutDb[(size_t) i]);
+    }
+    repaint();
+}
+
+void MatteScreen::paint (juce::Graphics& g)
+{
+    const auto bounds = getLocalBounds().toFloat();
+    drawRecessedGlass (g, bounds, 18.0f);
+
+    // Grid
+    g.setFont (Theme::mono (13.0f));
+    for (float hz : { 50.0f, 100.0f, 200.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f })
+    {
+        const float x = xForHz (hz);
+        g.setColour (juce::Colours::white.withAlpha (0.045f));
+        g.drawVerticalLine (juce::roundToInt (x), plot.getY() + 34.0f, plot.getBottom());
+        g.setColour (Theme::faint);
+        g.drawText (hzText (hz), juce::Rectangle<float> (x - 30.0f, plot.getBottom() - 20.0f, 60.0f, 18.0f), juce::Justification::centred);
+    }
+    for (float db : { -12.0f, -24.0f, -36.0f, -48.0f, -60.0f, -72.0f })
+    {
+        g.setColour (juce::Colours::white.withAlpha (0.03f));
+        g.drawHorizontalLine (juce::roundToInt (yForDb (db)), plot.getX(), plot.getRight());
+    }
+
+    g.saveState();
+    g.reduceClipRegion (plot.toNearestInt());
+
+    // Spectrum before (filled) and after (line)
+    if (haveData)
+    {
+        auto pre = smoothPath (shown.inDb.data(), true);
+        auto fill = pre;
+        fill.lineTo (plot.getRight(), plot.getBottom());
+        fill.lineTo (plot.getX(), plot.getBottom());
+        fill.closeSubPath();
+        g.setGradientFill (juce::ColourGradient (Theme::roseDeep.withAlpha (0.55f), 0.0f, plot.getY() + 40.0f,
+                                                 Theme::roseDeep.withAlpha (0.18f), 0.0f, plot.getBottom(), false));
+        g.fillPath (fill);
+        g.setColour (Theme::faint.withAlpha (0.6f));
+        g.strokePath (pre, juce::PathStrokeType (1.2f, juce::PathStrokeType::curved));
+
+        auto post = smoothPath (shown.outDb.data(), true);
+        g.setColour (Theme::rose.withAlpha (0.9f));
+        g.strokePath (post, juce::PathStrokeType (1.8f, juce::PathStrokeType::curved));
+    }
+
+    // Range: dim what is outside
+    {
+        const float xl = xForHz (lowHz), xh = xForHz (highHz);
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillRect (juce::Rectangle<float> (plot.getX(), plot.getY(), xl - plot.getX(), plot.getHeight()));
+        g.fillRect (juce::Rectangle<float> (xh, plot.getY(), plot.getRight() - xh, plot.getHeight()));
+    }
+
+    // Reduction curve
+    {
+        std::array<float, MatteEngine::displayPoints> cut {};
+        for (int i = 0; i < MatteEngine::displayPoints; ++i)
+            cut[(size_t) i] = haveData ? shown.cutDb[(size_t) i] : 0.0f;
+        auto curve = smoothPath (cut.data(), false);
+        for (int i = 3; i >= 1; --i)
+        {
+            g.setColour (Theme::rose.withAlpha (0.06f * (float) (4 - i)));
+            g.strokePath (curve, juce::PathStrokeType (2.4f * (1.0f + 1.5f * (float) i), juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+        }
+        g.setColour (Theme::rose);
+        g.strokePath (curve, juce::PathStrokeType (2.6f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+    }
+
+    // Range handles
+    for (int h = 0; h < 2; ++h)
+    {
+        const float x = xForHz (h == 0 ? lowHz : highHz);
+        g.setColour (Theme::rose.withAlpha (hoverHandle == h || dragHandle == h ? 0.9f : 0.55f));
+        g.drawLine (x, plot.getY() + 30.0f, x, plot.getBottom(), 1.4f);
+        auto grip = juce::Rectangle<float> (12.0f, 40.0f).withCentre ({ x, plot.getCentreY() + 20.0f });
+        g.setColour (Theme::rose);
+        g.fillRoundedRectangle (grip, 6.0f);
+        g.setColour (juce::Colours::white.withAlpha (0.5f));
+        g.drawLine (x, grip.getY() + 10.0f, x, grip.getBottom() - 10.0f, 1.0f);
+        if (h == 0)
+        {
+            g.setFont (Theme::mono (13.0f));
+            g.setColour (Theme::rose.withAlpha (0.9f));
+            g.drawText ("RANGE", juce::Rectangle<float> (x + 12.0f, grip.getCentreY() - 9.0f, 80.0f, 18.0f), juce::Justification::centredLeft);
+        }
+    }
+
+    // Learned nodes
+    for (int i = 0; i < (int) nodes.size(); ++i)
+    {
+        const auto& n = nodes[(size_t) i];
+        if (! n.enabled)
+            continue;
+        const juce::Point<float> c (xForHz (n.hz), yForCut (n.cutDb));
+        const float r = (hoverNode == i || dragNode == i) ? 13.0f : 11.0f;
+        g.setColour (juce::Colours::black.withAlpha (0.85f));
+        g.fillEllipse (juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c));
+        g.setColour (Theme::roseLight);
+        g.drawEllipse (juce::Rectangle<float> (r * 2.0f, r * 2.0f).withCentre (c), 2.4f);
+        if (n.locked)
+        {
+            g.setColour (Theme::roseLight);
+            g.fillEllipse (juce::Rectangle<float> (7.0f, 7.0f).withCentre (c));
+        }
+        g.setColour (Theme::rose);
+        g.setFont (Theme::font (17.0f, true));
+        g.drawText (hzText (n.hz), juce::Rectangle<float> (c.x - 50.0f, c.y + 16.0f, 100.0f, 20.0f), juce::Justification::centred);
+        g.setColour (Theme::muted);
+        g.setFont (Theme::mono (13.5f));
+        g.drawText ("-" + juce::String (n.cutDb, 1) + " dB", juce::Rectangle<float> (c.x - 50.0f, c.y + 36.0f, 100.0f, 18.0f), juce::Justification::centred);
+    }
+    g.restoreState();
+
+    // Status line
+    g.setColour (Theme::rose);
+    g.setFont (Theme::caps (15.0f, 0.1f));
+    g.drawText (status, juce::Rectangle<float> (plot.getX() + 8.0f, plot.getY() + 4.0f, plot.getWidth() * 0.7f, 24.0f), juce::Justification::centredLeft);
+
+    // Softening activity: one bar per 1/4 octave, height = current cut
+    {
+        g.setColour (juce::Colours::black.withAlpha (0.35f));
+        g.fillRoundedRectangle (strip, 8.0f);
+        g.setColour (Theme::faint);
+        g.setFont (Theme::mono (12.0f));
+        g.drawText ("SOFTENING ACTIVITY", strip.reduced (10.0f, 4.0f), juce::Justification::topRight);
+        const int bands = 40;
+        for (int b = 0; b < bands; ++b)
+        {
+            const int i0 = b * MatteEngine::displayPoints / bands, i1 = (b + 1) * MatteEngine::displayPoints / bands;
+            float m = 0.0f;
+            for (int i = i0; i < i1; ++i)
+                m = juce::jmax (m, haveData ? shown.cutDb[(size_t) i] : 0.0f);
+            const float x0 = xForHz (MatteEngine::displayHz (i0)), x1 = xForHz (MatteEngine::displayHz (juce::jmin (i1, MatteEngine::displayPoints - 1)));
+            const float h = juce::jlimit (0.0f, strip.getHeight() - 14.0f, m / 6.0f * (strip.getHeight() - 14.0f));
+            if (h < 1.0f) continue;
+            auto bar = juce::Rectangle<float> (x0 + 2.0f, strip.getBottom() - 6.0f - h, juce::jmax (2.0f, x1 - x0 - 4.0f), h);
+            g.setColour (m > 9.0f ? Theme::warning : Theme::rose);   // over-processing warning
+            g.fillRoundedRectangle (bar, 2.0f);
+        }
+    }
+}
+
+//==============================================================================
+int MatteScreen::nodeAt (juce::Point<float> p) const
+{
+    for (int i = (int) nodes.size() - 1; i >= 0; --i)
+        if (nodes[(size_t) i].enabled
+            && p.getDistanceFrom ({ xForHz (nodes[(size_t) i].hz), yForCut (nodes[(size_t) i].cutDb) }) < 16.0f)
+            return i;
+    return -1;
+}
+
+int MatteScreen::handleAt (juce::Point<float> p) const
+{
+    if (! plot.contains (p)) return -1;
+    for (int h = 0; h < 2; ++h)
+        if (std::abs (p.x - xForHz (h == 0 ? lowHz : highHz)) < 9.0f)
+            return h;
+    return -1;
+}
+
+void MatteScreen::mouseMove (const juce::MouseEvent& e)
+{
+    const int n = nodeAt (e.position), h = n < 0 ? handleAt (e.position) : -1;
+    if (n != hoverNode || h != hoverHandle)
+    {
+        hoverNode = n; hoverHandle = h;
+        setMouseCursor (n >= 0 ? juce::MouseCursor::DraggingHandCursor
+                               : (h >= 0 ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor));
+        repaint();
+    }
+}
+
+void MatteScreen::mouseDown (const juce::MouseEvent& e)
+{
+    const int n = nodeAt (e.position);
+    if (e.mods.isPopupMenu())
+    {
+        if (n >= 0) showNodeMenu (n);
+        else showScreenMenu();
+        return;
+    }
+    if (n >= 0)
+    {
+        if (e.mods.isAltDown())   // Alt-click: delete the node
+        {
+            nodes[(size_t) n].enabled = false;
+            processor.setNodes (nodes);
+            return;
+        }
+        dragNode = n;
+        return;
+    }
+    dragHandle = handleAt (e.position);
+    if (dragHandle == 0) lowAttachment.beginGesture();
+    if (dragHandle == 1) highAttachment.beginGesture();
+}
+
+void MatteScreen::mouseDrag (const juce::MouseEvent& e)
+{
+    if (dragNode >= 0)
+    {
+        auto& n = nodes[(size_t) dragNode];
+        n.hz = juce::jlimit (20.0f, 20000.0f, hzForX (e.position.x));
+        const float base = plot.getY() + 40.0f;
+        n.cutDb = juce::jlimit (0.0f, cutRange, (e.position.y - base) / (plot.getHeight() * 0.42f) * cutRange);
+        processor.setNodes (nodes);
+        repaint();
+        return;
+    }
+    if (dragHandle >= 0)
+    {
+        const float hz = hzForX (e.position.x);
+        if (dragHandle == 0) lowAttachment.setValueAsPartOfGesture (juce::jmin (hz, highHz * 0.9f));
+        else                 highAttachment.setValueAsPartOfGesture (juce::jmax (hz, lowHz * 1.1f));
+    }
+}
+
+void MatteScreen::mouseUp (const juce::MouseEvent&)
+{
+    if (dragHandle == 0) lowAttachment.endGesture();
+    if (dragHandle == 1) highAttachment.endGesture();
+    dragHandle = -1;
+    dragNode = -1;
+}
+
+void MatteScreen::showNodeMenu (int index)
+{
+    juce::PopupMenu m;
+    const auto& n = nodes[(size_t) index];
+    m.addSectionHeader (hzText (n.hz) + " Hz");
+    m.addItem (1, n.locked ? "Unlock (Relearn may replace it)" : "Lock (keep through Relearn)");
+    m.addItem (2, "Delete");
+    m.addItem (3, "Reset depth to learned value");
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(),
+                     [safe = juce::Component::SafePointer<MatteScreen> (this), index] (int r)
+                     {
+                         if (safe == nullptr || r == 0 || index >= (int) safe->nodes.size()) return;
+                         auto& node = safe->nodes[(size_t) index];
+                         if (r == 1) node.locked = ! node.locked;
+                         if (r == 2) node.enabled = false;
+                         if (r == 3) node.cutDb = juce::jlimit (0.0f, 12.0f, rba::resonance::Analyzer::softCut (node.excessDb));
+                         safe->processor.setNodes (safe->nodes);
+                     });
+}
+
+void MatteScreen::showScreenMenu()
+{
+    juce::PopupMenu m;
+    bool anyDeleted = false;
+    for (auto& n : nodes) anyDeleted |= ! n.enabled;
+    m.addItem (1, "Restore deleted resonances", anyDeleted);
+    m.addItem (2, "Clear the learned map", ! nodes.empty());
+    m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(),
+                     [safe = juce::Component::SafePointer<MatteScreen> (this)] (int r)
+                     {
+                         if (safe == nullptr) return;
+                         if (r == 1) { for (auto& n : safe->nodes) n.enabled = true; safe->processor.setNodes (safe->nodes); }
+                         if (r == 2) safe->processor.clearNodes();
+                     });
+}

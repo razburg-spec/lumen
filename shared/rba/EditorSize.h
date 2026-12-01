@@ -5,13 +5,17 @@
 
 // Opening size of a plug-in window.
 //
-// The first time, a plug-in opens large: about 70% of the main screen's width (at most 80% of its
+// The first time, a plug-in opens large: about 62% of the main screen's width (at most 90% of its
 // height), so the knobs and the text are easy to read. Once the user resizes the
 // window, the size they chose when closing it is remembered for that plug-in on this computer and
 // used the next time. This is a per-computer preference (a small file in the user's settings
 // folder), not part of the session, so saved sessions are unaffected.
 namespace rba::EditorSize
 {
+    // The opening size Raz chose (2026-12-01, from Prism 1.1.0 in Pro Tools on his MacBook): about 62%
+    // of the screen width, never taller than 90% of the screen height.
+    constexpr float defaultWidthShare = 0.62f, maxHeightShare = 0.90f;
+
     // Saved sizes are kept apart per plug-in format: Pro Tools on Windows measures an AAX window in
     // physical pixels, other hosts in scaled ones, so one number cannot serve both. Each plug-in
     // binary is one format, so the suffix is set once, by initialScale().
@@ -54,17 +58,16 @@ namespace rba::EditorSize
         return 1.0f;
     }
 
-    // The scale to open with: the size the user last chose, or a large default (about 70% of the
-    // main screen's width, never more than 90% of its height, and at least the design size when
-    // that fits). On a 4K screen at 100% this opens a 1260 px design at about 2.1x.
+    // The scale to open with: the size the user last chose, or a large default (about 62% of the
+    // main screen's width, never more than 90% of its height). On a 1512 pt MacBook screen a
+    // 1260-wide design opens at about 0.74x; on a 4K screen at 100% at about 1.9x.
     inline float initialScale (const juce::String& key, int designW, int designH, float minScale, float maxScale,
                                juce::AudioProcessor::WrapperType wrapper)
     {
         formatSuffix() = wrapper == juce::AudioProcessor::wrapperType_AAX ? "AAX" : "";
         const bool physical = unitsArePhysicalPixels (wrapper);
         const float whole = fitScale (designW, designH, 1.0f, 0.95f, physical);   // never larger than the screen
-        float s = fitScale (designW, designH, 0.70f, 0.90f, physical);
-        s = juce::jmax (s, juce::jmin (1.0f, whole));
+        float s = fitScale (designW, designH, defaultWidthShare, maxHeightShare, physical);
         if (auto f = settingsFile())
             if (f->containsKey (key + formatSuffix() + "Scale2"))
                 s = (float) f->getDoubleValue (key + formatSuffix() + "Scale2", s);
@@ -97,7 +100,7 @@ namespace rba::EditorSize
     // The final word on the opening size: once the window is on screen, compare its real
     // size with the real size of the monitor it is on (on Windows read from Windows itself, so whatever
     // a host does with display scaling cancels out) and resize it if it came out too small or too big.
-    // A first opening goes to about 70% of the monitor's width (at most 90% of its height); a size
+    // A first opening goes to about 62% of the monitor's width (at most 90% of its height); a size
     // the user chose is kept unless it is unreadably small (under 35% of the width).
     // Call once from the editor's constructor, after its first setSize().
     class OnScreenCheck : private juce::Timer, private juce::ComponentListener
@@ -139,9 +142,9 @@ namespace rba::EditorSize
             float widthShare = 0.0f, heightShare = 0.0f;
             if (! measure (editor, widthShare, heightShare) || widthShare <= 0.02f) return;
             const bool saved = hasSavedSize (key);
-            // Wanted: 70% of the width, but never more than 90% of the height (a tall plug-in on a
+            // Wanted: 62% of the width, but never more than 90% of the height (a tall plug-in on a
             // laptop screen is limited by the height).
-            const float factor = juce::jmin (0.70f / widthShare, 0.90f / juce::jmax (heightShare, 0.01f));
+            const float factor = juce::jmin (defaultWidthShare / widthShare, maxHeightShare / juce::jmax (heightShare, 0.01f));
             const bool fix = saved ? (widthShare < 0.35f || heightShare > 0.97f) : (factor > 1.08f || factor < 0.95f);
             if (fix)
             {

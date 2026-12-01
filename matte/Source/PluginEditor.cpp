@@ -483,7 +483,8 @@ MatteEditor::MatteEditor (MatteProcessor& p)
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio (aspect);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
-    openScale = rba::EditorSize::initialScale ("Matte", MatteView::designWidth, MatteView::designHeight, 0.5f, 3.0f, p.wrapperType);
+    // Raz 2026-12-01: Matte's first-open size is 25% smaller than the shared default.
+    openScale = rba::EditorSize::initialScale ("Matte", MatteView::designWidth, MatteView::designHeight, 0.5f, 3.0f, p.wrapperType, 0.75f);
     rba::EditorSize::OnScreenCheck::attach (*this, "Matte");
     setSize (juce::roundToInt (MatteView::designWidth * openScale), juce::roundToInt (MatteView::designHeight * openScale));
 

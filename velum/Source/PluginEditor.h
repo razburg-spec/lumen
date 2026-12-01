@@ -40,13 +40,16 @@ private:
     void showLearnMenu();
     void copyMapTo (int targetMode);   // 0 Single, 1 Dual
     void paintFallbackPanel (juce::Graphics&);
+    void layoutBandKeys();
+    VelumEngine::LearnMap senseMap() const;                  // learned map, or the general one until Learn
+    juce::Rectangle<float> senseCell (int index, int count) const;
     int mode() const;
 
     VelumProcessor& processor;
 
     VelumScreen screen;
     Obsidian::Segments modeSelect, phaseSelect;
-    Pill learn { "Learn" }, listen { "Listen" }, midSide { "Mid / Side" }, wide { "Wide" }, toDual { "Copy to Dual" };
+    Pill learn { "Learn" }, listen { "Delta" }, midSide { "Mid / Side" }, wide { "Wide" }, toDual { "Copy to Dual" };
     juce::AudioProcessorValueTreeState::ButtonAttachment listenAttachment, wideAttachment;
     juce::ParameterAttachment stereoAttachment, modeWatch;
 
@@ -54,6 +57,11 @@ private:
     Knob singleFreq, singleWidth, singleRange;
     Knob shFreq, shWidth, shRange, sFreq, sWidth, sRange;
     Knob senseRange;
+    // Per band Solo / Bypass keys (slot 1..6; which ones show depends on the mode).
+    std::array<std::unique_ptr<Pill>, VelumEngine::maxBands> soloKeys, bypassKeys;
+    std::vector<std::unique_ptr<juce::AudioProcessorValueTreeState::ButtonAttachment>> bandKeyAttachments;
+    int shownSenseBands = -1;
+    std::array<float, VelumEngine::maxBands> shownShift {};
     Knob speed, character, follow, lookahead, mix, output;
 
     juce::Rectangle<int> plateArea, headerArea, badgeArea, screenPocket, bandPocket, sidePocket, mainPocket;
@@ -92,7 +100,7 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
     VelumView view;
 
-    float openScale = 1.0f;   // the scale the window opened at (see rba/EditorSize.h)
+    float openScale = 0.0f;   // the scale the window opened at; 0 while constructing (see rba/EditorSize.h)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VelumEditor)
 };

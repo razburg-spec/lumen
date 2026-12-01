@@ -421,6 +421,7 @@ void VelumEngine::configure (const Params& p)
         for (int b = 0; b < n; ++b)
         {
             next[(size_t) b] = activeMap.bands[(size_t) b];
+            next[(size_t) b].freq = juce::jlimit (1500.0f, 18000.0f, activeMap.bands[(size_t) b].freq * std::pow (2.0f, p.senseShift[(size_t) b] / 12.0f));
             next[(size_t) b].rangeDb = activeMap.bands[(size_t) b].rangeDb * p.senseRangeDb;
             next[(size_t) b].octaves = juce::jlimit (0.2f, 2.0f, activeMap.bands[(size_t) b].octaves * widthScale);
         }
@@ -512,6 +513,8 @@ void VelumEngine::process (juce::AudioBuffer<float>& buffer, const Params& p)
     const int la = latencyFor (p) - (p.phase == Phase::linear ? firDelay : 0);
     const bool linear = p.phase == Phase::linear;
     const bool wideSingle = p.mode == Mode::single && p.wide;
+    bool anySolo = false;
+    for (int b = 0; b < numBands; ++b) anySolo = anySolo || p.solo[(size_t) b];
 
     // Detector / processing inputs (M/S encoded when asked).
     float* L = buffer.getWritePointer (0);
@@ -577,6 +580,8 @@ void VelumEngine::process (juce::AudioBuffer<float>& buffer, const Params& p)
                     else if (over > -kneeW * 0.5f) o = (over + kneeW * 0.5f) * (over + kneeW * 0.5f) / (2.0f * kneeW);
                     target = juce::jmin (band.rangeDb, o * slope) * gate;
                 }
+                if (p.bypass[(size_t) b])
+                    target = 0.0f;   // glides out like a release, no click
                 auto& gr = d.gr[(size_t) b];
                 gr += (target - gr) * (target > gr ? aAtt : aRel);
                 gains[(size_t) c][(size_t) b] = dbToGain (-gr);
@@ -636,24 +641,38 @@ void VelumEngine::process (juce::AudioBuffer<float>& buffer, const Params& p)
             pc.delay.push (io[i]);
             const float xd = pc.delay.tap (la);
             const float ref = linear ? pc.delay.tap (la + firDelay) : xd;
-            float y;
+            float y, soloOut = 0.0f;
             if (wideSingle)
             {
                 y = ref * g[0];
-                if (linear) pc.fir[0].process (xd);
+                const float u = linear ? pc.fir[0].process (xd) : (anySolo ? pc.bp[0].process (xd) : 0.0f);
+                if (anySolo && p.solo[0])
+                    soloOut = p.listen ? ref - y : u * g[0];
             }
             else if (linear)
             {
                 float sub = 0.0f;
-                for (int b = 0; b < numBands; ++b) sub += (1.0f - g[(size_t) b]) * pc.fir[(size_t) b].process (xd);
+                for (int b = 0; b < numBands; ++b)
+                {
+                    const float u = pc.fir[(size_t) b].process (xd), cut = (1.0f - g[(size_t) b]) * u;
+                    sub += cut;
+                    if (p.solo[(size_t) b]) soloOut += p.listen ? cut : u - cut;
+                }
                 y = ref - sub;
             }
             else
             {
                 y = xd;
-                for (int b = 0; b < numBands; ++b) y -= (1.0f - g[(size_t) b]) * pc.bp[(size_t) b].process (y);
+                for (int b = 0; b < numBands; ++b)
+                {
+                    const float u = pc.bp[(size_t) b].process (y), cut = (1.0f - g[(size_t) b]) * u;
+                    y -= cut;
+                    if (p.solo[(size_t) b]) soloOut += p.listen ? cut : u - cut;
+                }
             }
-            const float out = p.listen ? (ref - y) : (smoothMix * y + (1.0f - smoothMix) * ref);
+            // Solo: only the soloed bands (what is left in them, or with Delta what they remove).
+            // Delta alone: everything Velum removes. Otherwise the normal output with Mix.
+            const float out = anySolo ? soloOut : (p.listen ? (ref - y) : (smoothMix * y + (1.0f - smoothMix) * ref));
             io[i] = out * smoothOut;
             monoPost += io[i];
         }

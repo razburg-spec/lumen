@@ -79,6 +79,7 @@ private:
                        *wide = nullptr, *shFreq = nullptr, *shWidth = nullptr, *shRange = nullptr, *sFreq = nullptr, *sWidth = nullptr,
                        *sRange = nullptr, *senseRange = nullptr, *speed = nullptr, *character = nullptr, *follow = nullptr,
                        *lookahead = nullptr, *mix = nullptr, *output = nullptr, *listen = nullptr, *stereo = nullptr, *phase = nullptr;
+    std::array<std::atomic<float>*, VelumEngine::maxBands> solo {}, bypass {}, senseShift {};
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VelumProcessor)
 };

@@ -19,13 +19,14 @@ public:
     void mouseDown (const juce::MouseEvent&) override;
     void mouseDrag (const juce::MouseEvent&) override;
     void mouseUp (const juce::MouseEvent&) override;
+    void mouseDoubleClick (const juce::MouseEvent&) override;
     void mouseExit (const juce::MouseEvent&) override;
     void mouseWheelMove (const juce::MouseEvent&, const juce::MouseWheelDetails&) override;
 
     static constexpr float fLow = 800.0f, fHigh = 20000.0f;
 
 private:
-    struct Node { juce::Point<float> pos; float freq, cut, oct; juce::String name; };
+    struct Node { juce::Point<float> pos; float freq, cut, oct; juce::String name; int band = 0; bool solo = false, off = false; };
 
     juce::Rectangle<float> graphArea() const;
     juce::Rectangle<float> eventArea() const;
@@ -37,6 +38,8 @@ private:
     int mode() const;
     std::vector<Node> nodes() const;
     int nodeAt (juce::Point<float>) const;
+    int anyNodeAt (juce::Point<float>) const;   // also in Sense (for the Solo / Bypass menu)
+    void toggleBandParam (const juce::String& id);
     juce::StringArray paramsForNode (int index) const;   // freq, width, range IDs
 
     VelumEngine& engine;

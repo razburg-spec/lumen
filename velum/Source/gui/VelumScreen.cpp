@@ -99,7 +99,8 @@ juce::StringArray VelumScreen::paramsForNode (int index) const
     if (m == 0) return { ParamID::singleFreq, ParamID::singleWidth, ParamID::singleRange };
     if (m == 1) return index == 0 ? juce::StringArray { ParamID::shFreq, ParamID::shWidth, ParamID::shRange }
                                   : juce::StringArray { ParamID::sFreq, ParamID::sWidth, ParamID::sRange };
-    return {};
+    const auto ns = nodes();
+    return { ParamID::senseShift (index < (int) ns.size() ? ns[(size_t) index].band : index) };   // Sense: only the position (the depth comes from Learn and Range)
 }
 
 std::vector<VelumScreen::Node> VelumScreen::nodes() const
@@ -124,6 +125,9 @@ std::vector<VelumScreen::Node> VelumScreen::nodes() const
         }
         node.name = m == 1 ? (b == 0 ? "Sh" : "S") : VelumEngine::bandName (node.freq);
         node.pos = { xFor (node.freq), yForCut (m < 2 ? rangeDb : node.cut) };
+        node.band = b;
+        node.solo = state.getRawParameterValue (ParamID::solo (b))->load() > 0.5f;
+        node.off = m > 0 && state.getRawParameterValue (ParamID::bypass (b))->load() > 0.5f;
         out.push_back (node);
     }
     return out;
@@ -131,7 +135,11 @@ std::vector<VelumScreen::Node> VelumScreen::nodes() const
 
 int VelumScreen::nodeAt (juce::Point<float> p) const
 {
-    if (mode() == 2) return -1;
+    return anyNodeAt (p);
+}
+
+int VelumScreen::anyNodeAt (juce::Point<float> p) const
+{
     const auto ns = nodes();
     for (int i = 0; i < (int) ns.size(); ++i)
         if (ns[(size_t) i].pos.getDistanceFrom (p) < 16.0f) return i;
@@ -227,11 +235,24 @@ void VelumScreen::paint (juce::Graphics& g)
         g.fillEllipse (juce::Rectangle<float> (r * 2, r * 2).withCentre (nd.pos));
         juce::Path ring;
         ring.addEllipse (juce::Rectangle<float> (r * 2, r * 2).withCentre (nd.pos));
-        strokeGlow (g, ring, Colours::accent, 2.2f, hot ? 8.0f : 5.0f);
+        if (nd.off)
+        {
+            g.setColour (Colours::faint);
+            g.strokePath (ring, juce::PathStrokeType (1.6f));
+        }
+        else
+        {
+            if (nd.solo)
+            {
+                g.setColour (Colours::accent.withAlpha (0.55f));
+                g.fillEllipse (juce::Rectangle<float> (r * 2, r * 2).withCentre (nd.pos).reduced (3.0f));
+            }
+            strokeGlow (g, ring, Colours::accent, 2.2f, hot || nd.solo ? 8.0f : 5.0f);
+        }
         auto label = juce::Rectangle<float> (120.0f, 16.0f).withCentre (nd.pos.translated (0.0f, 24.0f));
-        g.setColour (Colours::accent);
+        g.setColour (nd.off ? Colours::faint : Colours::accent);
         g.setFont (semi (12.5f));
-        g.drawText (nd.name, label, juce::Justification::centred, false);
+        g.drawText (nd.name + (nd.off ? "  OFF" : (nd.solo ? "  SOLO" : "")), label, juce::Justification::centred, false);
         g.setColour (Colours::muted);
         g.setFont (mono (10.5f));
         const juce::String hz = nd.freq >= 10000.0f ? juce::String (nd.freq / 1000.0f, 1) + "k" : juce::String (nd.freq / 1000.0f, 2) + "k";
@@ -312,8 +333,40 @@ void VelumScreen::mouseMove (const juce::MouseEvent& e)
 
 void VelumScreen::mouseExit (const juce::MouseEvent&) { hover = -1; repaint(); }
 
+void VelumScreen::toggleBandParam (const juce::String& id)
+{
+    auto* p = state.getParameter (id);
+    p->beginChangeGesture();
+    p->setValueNotifyingHost (p->getValue() > 0.5f ? 0.0f : 1.0f);
+    p->endChangeGesture();
+    repaint();
+}
+
 void VelumScreen::mouseDown (const juce::MouseEvent& e)
 {
+    // Right-click (or Alt-click) a node: Solo / Bypass for that band.
+    if (e.mods.isPopupMenu() || e.mods.isAltDown())
+    {
+        const int i = anyNodeAt (e.position);
+        if (i < 0) return;
+        const auto nd = nodes()[(size_t) i];
+        if (e.mods.isAltDown() && ! e.mods.isPopupMenu())
+        {
+            toggleBandParam (ParamID::solo (nd.band));
+            return;
+        }
+        juce::PopupMenu menu;
+        menu.addItem (1, "Solo " + nd.name, true, nd.solo);
+        if (mode() > 0)
+            menu.addItem (2, "Bypass " + nd.name, true, nd.off);
+        menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(),
+                            [safe = juce::Component::SafePointer<VelumScreen> (this), b = nd.band] (int r)
+                            {
+                                if (safe == nullptr || r == 0) return;
+                                safe->toggleBandParam (r == 1 ? ParamID::solo (b) : ParamID::bypass (b));
+                            });
+        return;
+    }
     dragging = nodeAt (e.position);
     if (dragging >= 0)
         for (auto& id : paramsForNode (dragging))
@@ -330,6 +383,15 @@ void VelumScreen::mouseDrag (const juce::MouseEvent& e)
         auto* p = state.getParameter (id);
         p->setValueNotifyingHost (p->convertTo0to1 (plain));
     };
+    if (mode() == 2)
+    {
+        // Sense: move the learned band left / right (stored as a shift from where Learn put it).
+        const auto map = engine.mapValid.load() ? engine.map() : VelumEngine::defaultMap();
+        const auto band = nodes()[(size_t) dragging].band;
+        if (band < map.numBands)
+            set (ids[0], 12.0f * std::log2 (hzFor (e.position.x) / map.bands[(size_t) band].freq));
+        return;
+    }
     set (ids[0], hzFor (e.position.x));
     set (ids[2], cutForY (e.position.y));
 }
@@ -346,9 +408,20 @@ void VelumScreen::mouseUp (const juce::MouseEvent&)
 void VelumScreen::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& w)
 {
     const int i = nodeAt (e.position);
-    if (i < 0) return;
+    if (i < 0 || mode() == 2) return;
     auto* p = state.getParameter (paramsForNode (i)[1]);
     p->beginChangeGesture();
     p->setValueNotifyingHost (juce::jlimit (0.0f, 1.0f, p->getValue() + w.deltaY * 0.15f));
+    p->endChangeGesture();
+}
+
+void VelumScreen::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    // Sense: double-click a node to put the band back where Learn placed it.
+    const int i = mode() == 2 ? nodeAt (e.position) : -1;
+    if (i < 0) return;
+    auto* p = state.getParameter (ParamID::senseShift (nodes()[(size_t) i].band));
+    p->beginChangeGesture();
+    p->setValueNotifyingHost (p->getDefaultValue());
     p->endChangeGesture();
 }

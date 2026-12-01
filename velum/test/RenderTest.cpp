@@ -285,6 +285,68 @@ int main()
         check (r.resCut > 6.0, "Single with full Follow: resonance down > 6 dB", r.resCut);
     }
 
+    {
+        // Per band Solo / Bypass (0.2.0).
+        auto runWith = [] (VelumEngine::Params p, double secs = 3.0)
+        {
+            VelumEngine e;
+            e.prepare (fs, block, 2);
+            auto b = voice (secs);
+            run (e, b, p);
+            return b;
+        };
+        const auto in = voice (3.0);
+        for (auto ph : { VelumEngine::Phase::natural, VelumEngine::Phase::linear })
+        {
+            auto p = base (Mode::dual, 0.9f);
+            p.follow = 0.0f; p.phase = ph;
+            VelumEngine probe; probe.prepare (fs, block, 2);
+            const int lat = probe.latencyFor (p);
+            const bool lin = ph == VelumEngine::Phase::linear;
+
+            auto off = p; off.bypass = { true, true };
+            {
+                const auto o = runWith (off);
+                double m = 0.0;
+                for (int k = lat; k < in.getNumSamples(); ++k) m = juce::jmax (m, (double) std::abs (o.getSample (0, k) - in.getSample (0, k - lat)));
+                check (m < 1.0e-4, lin ? "Linear: both bands bypassed = untouched" : "Both bands bypassed = untouched", m);
+            }
+
+            auto delta = p; delta.listen = true;
+            auto both = delta; both.solo = { true, true };
+            const auto d = runWith (delta), s2 = runWith (both);
+            double m = 0.0;
+            for (int i = 0; i < in.getNumSamples(); ++i) m = juce::jmax (m, (double) std::abs (d.getSample (0, i) - s2.getSample (0, i)));
+            check (m < 1.0e-4, lin ? "Linear: Delta + Solo on all bands = Delta" : "Delta + Solo on all bands = Delta", m);
+
+            auto shOnly = delta; shOnly.solo = { true, false };
+            auto sOnly = delta; sOnly.solo = { false, true };
+            const auto a = runWith (shOnly), b = runWith (sOnly);
+            m = 0.0;
+            for (int i = 0; i < in.getNumSamples(); ++i) m = juce::jmax (m, (double) std::abs (a.getSample (0, i) + b.getSample (0, i) - d.getSample (0, i)));
+            check (m < 1.0e-4, "Delta: Sh solo + S solo = everything removed", m);
+
+            auto soloS = p; soloS.solo = { false, true };
+            const auto so = runWith (soloS);
+            const double sib = segmentDb (so, true, lat), vow = segmentDb (so, false, lat);
+            check (sib - vow > 6.0, "Solo S alone: sibilants dominate (band content)", sib - vow);
+            check (segmentDb (in, true, 0) - sib > 1.0, "Solo S alone: quieter than the full signal", segmentDb (in, true, 0) - sib);
+
+            auto bypS = p; bypS.bypass = { false, true };
+            const auto by = runWith (bypS), full = runWith (p);
+            const double cutFull = segmentDb (band65 (in), true, 0) - segmentDb (band65 (full), true, lat);
+            const double cutBy = segmentDb (band65 (in), true, 0) - segmentDb (band65 (by), true, lat);
+            check (cutFull - cutBy > 2.0, "Bypass S: less taken at 6.5 kHz than with both bands", cutFull - cutBy);
+        }
+        // Wide Single: Delta + Solo = Delta.
+        auto w = base (Mode::single, 0.8f); w.wide = true; w.follow = 0.0f; w.listen = true;
+        auto ws = w; ws.solo[0] = true;
+        const auto a = runWith (w), b = runWith (ws);
+        double m = 0.0;
+        for (int i = 0; i < a.getNumSamples(); ++i) m = juce::jmax (m, (double) std::abs (a.getSample (0, i) - b.getSample (0, i)));
+        check (m < 1.0e-4, "Wide: Delta + Solo = Delta", m);
+    }
+
     std::printf ("\n%s (%d failed)\n", failures == 0 ? "ALL PASSED" : "FAILURES", failures);
     return failures == 0 ? 0 : 1;
 }

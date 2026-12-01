@@ -45,7 +45,11 @@ public:
         float speed = 0.5f, character = 0.5f, follow = 0.5f;
         float lookaheadMs = 3.0f;
         float mix = 1.0f, outputDb = 0.0f;
-        bool listen = false, midSide = false;
+        bool listen = false, midSide = false;   // listen = Delta: hear only what is removed
+        // Per band slot. Solo: hear only that band (with Delta: only what that band removes).
+        // Bypass: the band keeps listening but does not cut.
+        std::array<bool, maxBands> solo {}, bypass {};
+        std::array<float, maxBands> senseShift {};   // semitones: the user moves a learned Sense band
         Phase phase = Phase::natural;
     };
 

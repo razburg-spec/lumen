@@ -35,9 +35,15 @@ How hard sibilance is reduced. 0 % does nothing; around 40 to 60 % suits most vo
 - Mix: blend with the untreated signal.
 - Output: output level.
 
-## Listen, Stereo and Phase
+## Listening: Delta and per band Solo / Bypass
 
-- Listen: hear only what Velum removes. Useful to check that only sibilance is being taken.
+- Delta: hear only what Velum removes, in every mode. Useful to check that only sibilance is being taken.
+- Solo (S): every band has its own Solo key, in the band row (Single: under Wide, Dual: next to each band, Sense: in each band's box). Solo alone plays only that band's part of the voice, so you can find where the sibilance sits. Solo together with Delta plays only what that band removes. Several bands can be soloed at once.
+- Bypass (Off): in Dual and Sense each band can be switched off; it stops cutting while the other bands keep working.
+- On the screen: right-click a band's node for Solo / Bypass, or Alt-click it to Solo. A soloed node is filled, a bypassed node turns grey.
+
+## Stereo and Phase
+
 - Mid / Side: the centre and the sides are treated separately (off: both channels linked).
 - ZERO: no latency at all, for tracking and live use.
 - NATURAL: a short look-ahead; smooth and musical. The default.

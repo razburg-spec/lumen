@@ -301,7 +301,8 @@ namespace Obsidian
         auto nameArea = row.removeFromLeft (nameW).withTrimmedBottom (row.getHeight() * 0.36f);
         g.drawText (product, nameArea, juce::Justification::bottomLeft, false);
         g.setColour (Colours::accent);
-        drawTracked (g, descriptor.toUpperCase(), juce::Rectangle<float> (nameArea.getRight() + 10.0f, nameArea.getY(), 220.0f, nameArea.getHeight() - 5.0f),
+        const float descW = juce::GlyphArrangement::getStringWidth (semi (12.0f).withExtraKerningFactor (0.24f), descriptor.toUpperCase()) + 12.0f;
+        drawTracked (g, descriptor.toUpperCase(), juce::Rectangle<float> (nameArea.getRight() + 10.0f, nameArea.getY(), juce::jmax (220.0f, descW), nameArea.getHeight() - 5.0f),
                      semi (12.0f), 0.24f, juce::Justification::bottomLeft);
 
         // Brand: mark + RAZ BURG AUDIOCRAFTS under the name.

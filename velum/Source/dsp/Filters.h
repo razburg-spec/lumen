@@ -107,8 +107,9 @@ namespace velum
             const double wc = 2.0 * juce::MathConstants<double>::pi * fc / sr;
             for (int i = 0; i < n; ++i)
             {
-                const double t = i - m;
-                const double h = t == 0 ? 2.0 * (hi - lo)
+                const int k = i - m;
+                const double t = k;
+                const double h = k == 0 ? 2.0 * (hi - lo)
                                         : (std::sin (2.0 * juce::MathConstants<double>::pi * hi * t) - std::sin (2.0 * juce::MathConstants<double>::pi * lo * t))
                                               / (juce::MathConstants<double>::pi * t);
                 const double w = 0.42 - 0.5 * std::cos (2.0 * juce::MathConstants<double>::pi * i / (n - 1))

@@ -431,6 +431,7 @@ GravityEditor::GravityEditor (GravityProcessor& p)
         c->setFixedAspectRatio (aspect);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
     openScale = rba::EditorSize::initialScale ("Gravity", GravityView::designWidth, GravityView::designHeight, 0.6f, 3.0f, p.wrapperType);
+    rba::EditorSize::OnScreenCheck::attach (*this, "Gravity");
     setSize (juce::roundToInt (GravityView::designWidth * openScale), juce::roundToInt (GravityView::designHeight * openScale));
 
     startTimerHz (30);

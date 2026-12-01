@@ -328,6 +328,7 @@ RackEditor::RackEditor (RackProcessor& p)
     setResizable (true, true);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
     scale = openScale = rba::EditorSize::initialScale ("ProPartnerRack", RackView::designWidth, view.getDesignHeight(), 0.5f, 3.0f, p.wrapperType);
+    rba::EditorSize::OnScreenCheck::attach (*this, "ProPartnerRack");
     applyHeight();
 }
 

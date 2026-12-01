@@ -416,6 +416,7 @@ RazorEditor::RazorEditor (RazorProcessor& p)
         c->setFixedAspectRatio (aspect);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
     openScale = rba::EditorSize::initialScale ("Razor", RazorView::designWidth, RazorView::designHeight, 0.6f, 3.0f, p.wrapperType);
+    rba::EditorSize::OnScreenCheck::attach (*this, "Razor");
     setSize (juce::roundToInt (RazorView::designWidth * openScale), juce::roundToInt (RazorView::designHeight * openScale));
 
     startTimerHz (30);

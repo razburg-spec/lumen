@@ -274,6 +274,7 @@ PrismEditor::PrismEditor (PrismProcessor& p)
         c->setFixedAspectRatio (aspect);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
     openScale = rba::EditorSize::initialScale ("Prism", PrismView::designWidth, PrismView::designHeight, 0.6f, 3.0f, p.wrapperType);
+    rba::EditorSize::OnScreenCheck::attach (*this, "Prism");
     setSize (juce::roundToInt (PrismView::designWidth * openScale), juce::roundToInt (PrismView::designHeight * openScale));
 
     startTimerHz (60);

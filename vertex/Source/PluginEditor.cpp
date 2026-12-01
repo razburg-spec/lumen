@@ -482,6 +482,7 @@ VertexEditor::VertexEditor (VertexProcessor& p)
         c->setFixedAspectRatio (aspect);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
     openScale = rba::EditorSize::initialScale ("Vertex", VertexView::designWidth, VertexView::designHeight, 0.6f, 3.0f, p.wrapperType);
+    rba::EditorSize::OnScreenCheck::attach (*this, "Vertex");
     setSize (juce::roundToInt (VertexView::designWidth * openScale), juce::roundToInt (VertexView::designHeight * openScale));
 
     startTimerHz (30);

@@ -23,6 +23,7 @@ void ReverbCore::prepare (const juce::dsp::ProcessSpec& spec)
 {
     fs = (float) spec.sampleRate;
     levelGain.reset (spec.sampleRate, 0.03);
+    widthSm.reset (spec.sampleRate, 0.05);
     fdn.prepare (fs);
     chamber.prepare (fs);
     ring.prepare (fs);
@@ -40,6 +41,7 @@ void ReverbCore::reset (const ReverbParams& p)
     fadeLeft = 0;
     for (int ch = 0; ch < 2; ++ch) { postLp1[ch].reset(); postLp2[ch].reset(); postHp[ch].reset(); }
     levelGain.setCurrentAndTargetValue (levelFor (p));
+    widthSm.setCurrentAndTargetValue (p.width);
 }
 
 void ReverbCore::resetKind (Kind kind, const ReverbParams& p)
@@ -52,8 +54,11 @@ void ReverbCore::resetKind (Kind kind, const ReverbParams& p)
     }
 }
 
-void ReverbCore::processKind (Kind kind, juce::AudioBuffer<float>& buffer, const ReverbParams& p, int variant)
+void ReverbCore::processKind (Kind kind, juce::AudioBuffer<float>& buffer, const ReverbParams& params, int variant)
 {
+    // The algorithms always render full width; finish() applies the Width control to all of them.
+    auto p = params;
+    p.width = 1.0f;
     auto* L = buffer.getWritePointer (0);
     auto* R = buffer.getNumChannels() > 1 ? buffer.getWritePointer (1) : nullptr;
     switch (kind)
@@ -93,6 +98,25 @@ void ReverbCore::finish (juce::AudioBuffer<float>& buffer, const ReverbParams& p
         }
     }
 
+    // Width. Mid and side are rebalanced so that 100% sits beyond plain uncorrelated stereo
+    // (the tail's L/R correlation is slightly negative, about -0.2): it spreads past the speakers
+    // and breathes, the total energy stays the same, and a mono fold-down loses only about 1 dB.
+    // 0% is mono, as before.
+    widthSm.setTargetValue (p.width);
+    if (numCh == 2)
+    {
+        auto* L = buffer.getWritePointer (0);
+        auto* R = buffer.getWritePointer (1);
+        for (int i = 0; i < n; ++i)
+        {
+            const float w = widthSm.getNextValue();
+            const float midGain = 1.0f - 0.106f * w, sideGain = 1.095f * w;
+            const float m = 0.5f * (L[i] + R[i]) * midGain, s = 0.5f * (L[i] - R[i]) * sideGain;
+            L[i] = m + s;
+            R[i] = m - s;
+        }
+    }
+
     levelGain.setTargetValue (levelFor (p));
     if (! levelGain.isSmoothing())
     {
@@ -110,16 +134,18 @@ void ReverbCore::finish (juce::AudioBuffer<float>& buffer, const ReverbParams& p
 float ReverbCore::levelFor (const ReverbParams& p)
 {
     // Measured with `RenderTest loudness` (100% wet, noise burst): each era is matched to Now
-    // within its mode, so switching eras changes the colour, not the volume.
+    // within its mode, so switching eras changes the colour, not the volume. Re-measured for the
+    // smoother 16-line network (0.5.0) so every mode and era plays exactly as loud as in 0.4.
     static constexpr float trimDb[6][5] = {
         //  60s    70s    80s    90s    Now
-        { -1.9f,  0.9f,  0.4f,  2.9f,  0.0f },   // Hall
-        { -0.6f,  3.0f,  0.3f, -0.3f,  0.0f },   // Plate
-        {  4.9f,  3.0f,  0.5f, -1.7f,  0.0f },   // Room
-        {  1.6f,  2.5f,  0.0f, -0.6f,  0.0f },   // Chamber
-        { -1.9f,  1.0f,  0.5f, -0.4f,  0.0f },   // Bloom
-        { -2.2f,  0.8f,  0.5f, -1.9f,  0.0f },   // Cloud
+        { -1.1f,  1.3f,  0.5f,  2.9f,  0.3f },   // Hall
+        {  0.9f,  3.4f,  2.3f,  1.5f,  2.2f },   // Plate
+        {  5.0f,  4.2f,  2.7f,  1.5f,  2.6f },   // Room
+        {  1.6f,  3.1f,  1.7f,  0.5f,  1.6f },   // Chamber
+        { -1.0f,  1.5f,  0.7f, -0.1f,  0.5f },   // Bloom
+        { -1.3f,  0.9f,  0.0f, -1.9f, -0.1f },   // Cloud
     };
+
     return juce::Decibels::decibelsToGain (trimDb[juce::jlimit (0, 5, p.mode)][juce::jlimit (0, 4, p.era)]);
 }
 

@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Theme.h"
+#include <rba/ProSlider.h>
 
 using APVTS = juce::AudioProcessorValueTreeState;
 
@@ -19,7 +20,7 @@ public:
     void mouseEnter (const juce::MouseEvent&) override { repaint(); }
     void mouseExit (const juce::MouseEvent&) override { repaint(); }
 
-    juce::Slider slider;
+    rba::ProSlider slider;   // Shift = fine, Cmd/Ctrl-click = default, double-click = type (Pro Tools: its own keys)
 
 private:
     juce::String valueText() const;

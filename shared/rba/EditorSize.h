@@ -5,13 +5,22 @@
 
 // Opening size of a plug-in window.
 //
-// The first time, a plug-in opens large: about 70% of the main screen's width (at most 80% of its
+// The first time, a plug-in opens large: about 62% of the main screen's width (at most 90% of its
 // height), so the knobs and the text are easy to read. Once the user resizes the
 // window, the size they chose when closing it is remembered for that plug-in on this computer and
 // used the next time. This is a per-computer preference (a small file in the user's settings
 // folder), not part of the session, so saved sessions are unaffected.
 namespace rba::EditorSize
 {
+    // The opening size Raz chose (2026-12-01, from Prism 1.1.0 in Pro Tools on his MacBook): about 62%
+    // of the screen width, never taller than 90% of the screen height.
+    constexpr float defaultWidthShare = 0.62f, maxHeightShare = 0.90f;
+
+    // Saved sizes are kept apart per plug-in format: Pro Tools on Windows measures an AAX window in
+    // physical pixels, other hosts in scaled ones, so one number cannot serve both. Each plug-in
+    // binary is one format, so the suffix is set once, by initialScale().
+    inline juce::String& formatSuffix() { static juce::String s; return s; }
+
     inline std::unique_ptr<juce::PropertiesFile> settingsFile()
     {
         juce::PropertiesFile::Options o;
@@ -49,19 +58,19 @@ namespace rba::EditorSize
         return 1.0f;
     }
 
-    // The scale to open with: the size the user last chose, or a large default (about 70% of the
-    // main screen's width, never more than 80% of its height, and at least the design size when
-    // that fits). On a 4K screen at 100% this opens a 1260 px design at about 2.1x.
+    // The scale to open with: the size the user last chose, or a large default (about 62% of the
+    // main screen's width, never more than 90% of its height). On a 1512 pt MacBook screen a
+    // 1260-wide design opens at about 0.74x; on a 4K screen at 100% at about 1.9x.
     inline float initialScale (const juce::String& key, int designW, int designH, float minScale, float maxScale,
                                juce::AudioProcessor::WrapperType wrapper)
     {
+        formatSuffix() = wrapper == juce::AudioProcessor::wrapperType_AAX ? "AAX" : "";
         const bool physical = unitsArePhysicalPixels (wrapper);
         const float whole = fitScale (designW, designH, 1.0f, 0.95f, physical);   // never larger than the screen
-        float s = fitScale (designW, designH, 0.70f, 0.80f, physical);
-        s = juce::jmax (s, juce::jmin (1.0f, whole));
+        float s = fitScale (designW, designH, defaultWidthShare, maxHeightShare, physical);
         if (auto f = settingsFile())
-            if (f->containsKey (key + "Scale"))
-                s = (float) f->getDoubleValue (key + "Scale", s);
+            if (f->containsKey (key + formatSuffix() + "Scale2"))
+                s = (float) f->getDoubleValue (key + formatSuffix() + "Scale2", s);
         return juce::jlimit (minScale, juce::jmax (minScale, juce::jmin (maxScale, whole)), s);
     }
 
@@ -71,9 +80,10 @@ namespace rba::EditorSize
             return;
         if (auto f = settingsFile())
         {
-            if (std::abs (f->getDoubleValue (key + "Scale", -1.0) - scale) < 0.005)
+            const auto name = key + formatSuffix() + "Scale2";
+            if (std::abs (f->getDoubleValue (name, -1.0) - scale) < 0.005)
                 return;
-            f->setValue (key + "Scale", (double) scale);
+            f->setValue (name, (double) scale);
             f->saveIfNeeded();
         }
     }
@@ -81,4 +91,128 @@ namespace rba::EditorSize
     // From resized(): the size is written straight away (a tiny file, and identical values are skipped),
     // so it is kept even when a host never destroys the window.
     inline void rememberScaleSoon (const juce::String& key, float scale) { rememberScale (key, scale); }
+    inline bool hasSavedSize (const juce::String& key)
+    {
+        auto f = settingsFile();
+        return f != nullptr && f->containsKey (key + formatSuffix() + "Scale2");
+    }
+
+    // The final word on the opening size: once the window is on screen, compare its real
+    // size with the real size of the monitor it is on (on Windows read from Windows itself, so whatever
+    // a host does with display scaling cancels out) and resize it if it came out too small or too big.
+    // A first opening goes to about 62% of the monitor's width (at most 90% of its height); a size
+    // the user chose is kept unless it is unreadably small (under 35% of the width).
+    // Call once from the editor's constructor, after its first setSize().
+    class OnScreenCheck : private juce::Timer, private juce::ComponentListener
+    {
+    public:
+        static void attach (juce::AudioProcessorEditor& e, const juce::String& key)
+        {
+            new OnScreenCheck (e, key);   // deletes itself when done or when the editor goes away
+        }
+
+        // Largest height (in the editor's own units) that still fits on the screen the editor is on,
+        // or 0 when that cannot be told yet (not on screen).
+        static int maxFittingHeight (juce::Component& editor, float share = 0.95f)
+        {
+            float ws = 0.0f, hs = 0.0f;
+            if (! editor.isShowing() || editor.getPeer() == nullptr || editor.getHeight() <= 0 || ! measure (&editor, ws, hs) || hs <= 0.0f)
+                return 0;
+            return juce::roundToInt ((float) editor.getHeight() * share / hs);
+        }
+
+    private:
+        OnScreenCheck (juce::AudioProcessorEditor& e, const juce::String& k) : editor (&e), key (k)
+        {
+            e.addComponentListener (this);
+            startTimer (250);
+        }
+        ~OnScreenCheck() override
+        {
+            if (editor != nullptr)
+                editor->removeComponentListener (this);
+        }
+        void componentBeingDeleted (juce::Component&) override { editor = nullptr; stopTimer(); juce::MessageManager::callAsync ([this] { delete this; }); }
+
+        void timerCallback() override
+        {
+            if (editor == nullptr) return;
+            if (++tries > 40) { finish(); return; }   // ten seconds without a window: give up
+            if (! editor->isShowing() || editor->getPeer() == nullptr) return;
+            float widthShare = 0.0f, heightShare = 0.0f;
+            if (! measure (editor, widthShare, heightShare) || widthShare <= 0.02f) return;
+            const bool saved = hasSavedSize (key);
+            // Wanted: 62% of the width, but never more than 90% of the height (a tall plug-in on a
+            // laptop screen is limited by the height).
+            const float factor = juce::jmin (defaultWidthShare / widthShare, maxHeightShare / juce::jmax (heightShare, 0.01f));
+            const bool fix = saved ? (widthShare < 0.35f || heightShare > 0.97f) : (factor > 1.08f || factor < 0.95f);
+            if (fix)
+            {
+                const int w = juce::roundToInt ((float) editor->getWidth() * factor), h = juce::roundToInt ((float) editor->getHeight() * factor);
+                if (auto* c = editor->getConstrainer())
+                    c->setSizeLimits (juce::jmin (c->getMinimumWidth(), w), juce::jmin (c->getMinimumHeight(), h),
+                                      juce::jmax (c->getMaximumWidth(), w), juce::jmax (c->getMaximumHeight(), h));
+                editor->setSize (w, h);
+            }
+            finish();
+        }
+
+        void finish()
+        {
+            stopTimer();
+            if (editor != nullptr) { editor->removeComponentListener (this); editor = nullptr; }
+            juce::MessageManager::callAsync ([this] { delete this; });
+        }
+
+       #if JUCE_WINDOWS
+        struct WinRect { long left, top, right, bottom; };
+        struct WinMonitorInfo { unsigned long cbSize; WinRect monitor, work; unsigned long flags; };
+
+        static bool measure (juce::Component* editor, float& widthShare, float& heightShare)
+        {
+            static juce::DynamicLibrary user32 ("user32.dll");
+            using GetWindowRectFn = int (__stdcall*) (void*, WinRect*);
+            using MonitorFromWindowFn = void* (__stdcall*) (void*, unsigned long);
+            using GetMonitorInfoFn = int (__stdcall*) (void*, WinMonitorInfo*);
+            auto getWindowRect = (GetWindowRectFn) user32.getFunction ("GetWindowRect");
+            auto monitorFromWindow = (MonitorFromWindowFn) user32.getFunction ("MonitorFromWindow");
+            auto getMonitorInfo = (GetMonitorInfoFn) user32.getFunction ("GetMonitorInfoW");
+            if (editor->getPeer() == nullptr) return false;
+            auto* hwnd = editor->getPeer()->getNativeHandle();
+            if (getWindowRect == nullptr || monitorFromWindow == nullptr || getMonitorInfo == nullptr || hwnd == nullptr)
+                return false;
+            WinRect r {};
+            if (! getWindowRect (hwnd, &r)) return false;
+            auto* monitor = monitorFromWindow (hwnd, 2 /* MONITOR_DEFAULTTONEAREST */);
+            WinMonitorInfo mi {}; mi.cbSize = sizeof (mi);
+            if (monitor == nullptr || ! getMonitorInfo (monitor, &mi)) return false;
+            const float mw = (float) (mi.work.right - mi.work.left), mh = (float) (mi.work.bottom - mi.work.top);
+            if (mw < 200.0f || mh < 200.0f) return false;
+            // The window's own rectangle: the editor's peer may also hold host chrome, so scale the
+            // peer's size by the editor's share of it.
+            const float pw = (float) juce::jmax (1, editor->getPeer()->getComponent().getWidth());
+            const float ph = (float) juce::jmax (1, editor->getPeer()->getComponent().getHeight());
+            widthShare = (float) (r.right - r.left) * ((float) editor->getWidth() / pw) / mw;
+            heightShare = (float) (r.bottom - r.top) * ((float) editor->getHeight() / ph) / mh;
+            return true;
+        }
+       #else
+        // macOS and Linux: window and screen are both in the same points, so JUCE's own numbers will
+        // do. The display is the one the window is actually on, not the main one.
+        static bool measure (juce::Component* editor, float& widthShare, float& heightShare)
+        {
+            const auto bounds = editor->getScreenBounds();
+            const auto* d = juce::Desktop::getInstance().getDisplays().getDisplayForRect (bounds);
+            if (d == nullptr || d->userArea.getWidth() < 200 || d->userArea.getHeight() < 200)
+                return false;
+            widthShare = (float) bounds.getWidth() / (float) d->userArea.getWidth();
+            heightShare = (float) bounds.getHeight() / (float) d->userArea.getHeight();
+            return true;
+        }
+       #endif
+
+        juce::AudioProcessorEditor* editor = nullptr;
+        juce::String key;
+        int tries = 0;
+    };
 }

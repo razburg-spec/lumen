@@ -65,7 +65,7 @@ void ActivationBadge::refresh()
     {
         case Activation::State::activated:    text = "ACTIVATED"; colour = style.muted; break;
         case Activation::State::waiting:      text = "WAITING";   colour = style.warning; break;
-        case Activation::State::verifyNeeded: text = "RECONNECT"; colour = style.warning; break;
+        case Activation::State::verifyNeeded: text = activation.getStatus().lapsed ? "RENEW" : "RECONNECT"; colour = style.warning; break;
         case Activation::State::notActivated: text = "ACTIVATE";  colour = style.accent; break;
     }
     repaint();
@@ -137,6 +137,15 @@ void ActivationPanel::refresh()
             secondary.setButtonText ("Close");
             break;
         case State::verifyNeeded:
+            if (status.lapsed)
+            {
+                heading = "Subscription not active";
+                body = name + " is part of a subscription that is not active on your account right now. "
+                       "Renew it in your account, then check again. This computer keeps its place.";
+                primary.setButtonText ("Check again");
+                secondary.setButtonText ("Later");
+                break;
+            }
             heading = "Please reconnect";
             body = name + " checks its activation online every week and has not reached audiocrafts.razburg.com for "
                    + juce::String (Activation::offlineGraceDays) + " days. Connect to the internet and check now.";

@@ -22,6 +22,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void poll();
+    Display& getDisplay() { return display; }
 
 private:
     void setAdvanced (bool);
@@ -72,7 +73,7 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
     LumenView view;
 
-    float openScale = 1.0f;   // the scale the window opened at (see rba/EditorSize.h)
+    float openScale = 0.0f;   // the scale the window opened at (0 until it has opened: nothing is remembered before)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (LumenEditor)
 };

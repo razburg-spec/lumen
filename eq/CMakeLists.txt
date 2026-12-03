@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "Universal binary")
 
-project(Prism VERSION 1.0.0 LANGUAGES C CXX)
+project(Prism VERSION 1.1.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -66,6 +66,8 @@ target_sources(Prism PRIVATE
     ../shared/rba/UpdateChecker.cpp
     ../shared/rba/UpdateBanner.cpp
     ../shared/rba/Activation.cpp
+    ../shared/rba/Licence.cpp
+    ../shared/rba/Guard.cpp
     ../shared/rba/ActivationPanel.cpp)
 target_include_directories(Prism PRIVATE ../shared)
 
@@ -74,10 +76,13 @@ juce_add_binary_data(PrismData SOURCES Resources/Manual.md)
 
 target_compile_definitions(Prism PUBLIC
     RBA_PRODUCT_SLUG=\"prism\"
+    RBA_LEGACY_ACTIVATION_UNTIL=1803859200000LL   # 2027-03-01: activations from before signed licences
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
     JUCE_VST3_CAN_REPLACE_VST2=0
     JUCE_DISPLAY_SPLASH_SCREEN=0)
+include(${CMAKE_CURRENT_SOURCE_DIR}/../shared/rba/Hardening.cmake)
+rba_harden(Prism)
 
 target_link_libraries(Prism
     PRIVATE PrismData juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography
@@ -91,6 +96,16 @@ if(PRISM_SCREENSHOT_TOOL)
     target_compile_definitions(PrismScreenshot PRIVATE $<TARGET_PROPERTY:Prism,COMPILE_DEFINITIONS>)
     target_include_directories(PrismScreenshot PRIVATE $<TARGET_PROPERTY:Prism,INCLUDE_DIRECTORIES>)
     target_link_libraries(PrismScreenshot PRIVATE Prism PrismData juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography)
+endif()
+
+# Mouse and keyboard conventions of the window (cmake -DPRISM_INTERACTION_TEST=ON, target PrismInteractionTest).
+option(PRISM_INTERACTION_TEST "Build the mouse/keyboard interaction test" OFF)
+if(PRISM_INTERACTION_TEST)
+    juce_add_console_app(PrismInteractionTest)
+    target_sources(PrismInteractionTest PRIVATE tools/InteractionTest.cpp)
+    target_compile_definitions(PrismInteractionTest PRIVATE $<TARGET_PROPERTY:Prism,COMPILE_DEFINITIONS>)
+    target_include_directories(PrismInteractionTest PRIVATE $<TARGET_PROPERTY:Prism,INCLUDE_DIRECTORIES>)
+    target_link_libraries(PrismInteractionTest PRIVATE Prism PrismData juce::juce_audio_utils juce::juce_dsp juce::juce_cryptography)
 endif()
 
 # Backward-compatibility test: every golden state in test/state-fixtures must load

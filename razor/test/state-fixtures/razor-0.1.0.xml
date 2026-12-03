@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<RazorState rbaStateVersion="1" rbaPluginVersion="0.1.0">
+  <PARAM id="bands" value="0.0"/>
+  <PARAM id="body" value="10.40000057220459"/>
+  <PARAM id="ceiling" value="-7.0"/>
+  <PARAM id="crossover" value="48.0"/>
+  <PARAM id="delta" value="0.0"/>
+  <PARAM id="drive" value="4.700000762939453"/>
+  <PARAM id="highBand" value="7.0"/>
+  <PARAM id="levelMatch" value="0.0"/>
+  <PARAM id="lock" value="1.0"/>
+  <PARAM id="lowBand" value="0.0"/>
+  <PARAM id="mix" value="87.0"/>
+  <PARAM id="oversample" value="3.0"/>
+  <PARAM id="renderOs" value="0.0"/>
+  <PARAM id="shape" value="91.0"/>
+  <PARAM id="speed" value="25.30000114440918"/>
+  <PARAM id="split" value="0.0"/>
+  <PARAM id="stereo" value="1.0"/>
+  <PARAM id="transient" value="7.0"/>
+  <PARAM id="warmth" value="0.0"/>
+</RazorState>

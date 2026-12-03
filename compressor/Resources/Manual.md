@@ -31,6 +31,15 @@ Chroma is a compressor with six characters by Raz Burg AudioCrafts. One knob cha
 - Parallel (Mix): blends the untouched source (0%) with the compressed signal (100%) for parallel compression. It only sets how much compression you hear and does not change the Saturation.
 - Soft Clip: a soft clipper on the final output that rounds off peaks above about -4 dBFS and keeps them below 0 dBFS.
 
+## Working with knobs
+
+- Drag up/down or left/right to turn a knob.
+- Shift-drag or Shift-scroll: fine control.
+- Cmd-click (Mac) or Ctrl-click (Windows): back to the default value.
+- Double-click: type an exact value, then Return (Esc cancels). Units are optional: 1k, 2.5 kHz, A4 (a note), 250 ms, 1.2 s, -3, 50% (halfway).
+- Scroll over a knob to turn it.
+- In Pro Tools the knobs follow Pro Tools' own keys instead: Option/Alt-click resets, Cmd-drag (Mac) or Ctrl-drag (Windows) is fine control.
+
 ## Key (sidechain)
 
 - Key: switches the key on. When it is off, the compressor listens to the track itself.

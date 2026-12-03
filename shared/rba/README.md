@@ -60,16 +60,22 @@ void setStateInformation (const void* data, int size) override
 Free activation through the user's audiocrafts.razburg.com account (no licence keys,
 no iLok). Max 2 computers per user per plugin. Flow: the plugin opens
 `/account/#activate=<slug>&m=<machine hash>&n=<computer name>&r=<nonce>`, the user
-approves it while signed in, the plugin polls `activation_poll` and stores a token
-(encrypted, machine-bound) under `Raz Burg AudioCrafts/<Plugin>/activation.bin`. It
-re-checks weekly (`activation_check`); offline is fine for 60 days. Until activated,
+approves it while signed in, the plugin polls `activation_poll` for a token, then asks
+`https://audiocrafts.razburg.com/api/licence` (site repo `functions/api/licence.js`) for a
+**signed licence** and stores both (encrypted, machine-bound) under
+`Raz Burg AudioCrafts/<Plugin>/activation.bin`. Only a licence that verifies against the
+Ed25519 public key in `Licence.cpp`, names this product and this computer, and has not
+expired counts (free plugins: 60 days offline, renewed weekly; Pro: 30 days, renewed daily).
+Records from before signed licences (Lumen, Chroma, Prism) still work until
+`RBA_LEGACY_ACTIVATION_UNTIL` and are swapped for a licence on the first online check. Until activated,
 `grant()` differs from `grantFor (thisMachine())` and the processor drops the effect out
 briefly every 40 s. The database side lives in the site repo, `supabase/schema.sql`.
 
 Add to a plugin:
 
 ```cmake
-target_sources(MyPlugin PRIVATE ../shared/rba/Activation.cpp ../shared/rba/ActivationPanel.cpp)
+target_sources(MyPlugin PRIVATE ../shared/rba/Activation.cpp ../shared/rba/ActivationPanel.cpp
+                                ../shared/rba/Licence.cpp ../shared/rba/Guard.cpp)
 target_compile_definitions(MyPlugin PUBLIC RBA_PRODUCT_SLUG=\"prism\")   # also add the product
 # row on the site with needs_activation = true
 ```
@@ -79,6 +85,27 @@ juce::SharedResourcePointer<rba::Activation> licence;            // in the proce
 rba::ActivationBadge badge { *p.licence, style };                // header badge, onClick opens:
 std::make_unique<rba::ActivationPanel> (*p.licence, style);      // full-window overlay
 ```
+
+## Protection (`Licence`, `Guard`, `Hardening.cmake`)
+
+- `Licence.h/.cpp`: Ed25519 verification (Monocypher 4.0.2 + SHA-512, no JUCE). The private
+  key exists only as the Cloudflare Pages secret `LICENCE_SIGNING_KEY` (backup: Raz's
+  `~/Documents/Claude/apple-signing`). Never commit it. To rotate, add the new public key to
+  `maskedKeys` in a release, then switch the secret.
+- `Guard.h/.cpp`: independent tamper checks (Activation says licensed without a valid licence;
+  gaps enabled but never inserted; macOS release bundle not signed by team 35DNCUKC24).
+  When tampering is seen, after 12 minutes of audio the plugin develops short dropouts and
+  a slow level drift. It acts only on evidence a registered user cannot produce. Every
+  processor calls, at the end of `processBlock`:
+  ```cpp
+  guard->noteBlock (numSamples, getSampleRate(), unlicensed, /* gaps enabled */ true);
+  guard->process (buffer, guardVoice);
+  ```
+- `Hardening.cmake`: `rba_harden(Target)`. **Website builds must use `-DRBA_RELEASE_BUILD=ON`**
+  (signature self-check + stripped symbols), and only on bundles that are then signed.
+  Pro Partner Pack release builds also need `-DPRO_PACK_EVALUATION=ON`, otherwise the pack
+  runs unlicensed without any limit.
+- Test: `cmake -S test/licence -B build-licence && cmake --build build-licence && build-licence/LicenceTest` (CI runs it).
 
 ## Host gain-reduction meter (`GainReductionMeter.h`)
 

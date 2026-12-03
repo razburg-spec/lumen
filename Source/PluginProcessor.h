@@ -4,7 +4,9 @@
 #include "Parameters.h"
 #include "dsp/Router.h"
 #include "dsp/Coloration.h"
+#include "dsp/LevelScope.h"
 #include <rba/Activation.h>
+#include <rba/Guard.h>
 #include "ParamHistory.h"
 
 class LumenProcessor : public juce::AudioProcessor
@@ -41,7 +43,8 @@ public:
     static const std::vector<rba::state::Migration>& stateMigrations();
 
     juce::AudioProcessorValueTreeState apvts { *this, nullptr, "LumenState", createParameterLayout() };
-    ParamHistory history { *this };   // undo / redo of the user's edits (lives here so it survives closing the window)
+    ParamHistory history { *this };
+    LevelScope levels;                // live source / wet levels for the display (written on the audio thread)   // undo / redo of the user's edits (lives here so it survives closing the window)
 
     juce::SharedResourcePointer<rba::Activation> licence;
 
@@ -64,6 +67,8 @@ private:
 
     // Evaluation gaps: while unlicensed the effect drops out for a moment every 40 s.
     const juce::uint32 expectedGrant = rba::Activation::grantFor (rba::Activation::thisMachine());
+    juce::SharedResourcePointer<rba::Guard> guard;   // independent tamper checks (shared/rba/Guard.h)
+    rba::GuardVoice guardVoice;
     juce::int64 evaluationClock = 0;
     int gapPeriod = 0, gapLength = 0;
 

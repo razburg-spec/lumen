@@ -4,6 +4,7 @@
 #include "Parameters.h"
 #include "dsp/ChromaEngine.h"
 #include <rba/Activation.h>
+#include <rba/Guard.h>
 #include "ParamHistory.h"
 #include <rba/GainReductionMeter.h>
 
@@ -61,6 +62,8 @@ private:
 
     // Evaluation gaps: while unlicensed the effect drops out for a moment every 40 s.
     const juce::uint32 expectedGrant = rba::Activation::grantFor (rba::Activation::thisMachine());
+    juce::SharedResourcePointer<rba::Guard> guard;   // independent tamper checks (shared/rba/Guard.h)
+    rba::GuardVoice guardVoice;
     juce::int64 evaluationClock = 0;
     int gapPeriod = 0, gapLength = 0;
 

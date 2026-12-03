@@ -29,6 +29,8 @@ Lumen is a reverb, delay and shimmer reverb processor by Raz Burg AudioCrafts. T
 
 The display shows one time line with the dry hit, the delay repeats, the rising shimmer and the reverb envelope, each in its engine's colour. It follows every knob move immediately.
 
+While audio plays, a live graph runs behind it on the same time and level scale: the source (what comes into Lumen) as a white line, and the wet signal (what the engines make, before Mix) in cyan. Each hit appears at the right edge and moves left, so you can watch the tail it leaves behind and compare it with the drawn envelope. The live graph appears only while there is sound and costs nothing when the window is closed.
+
 ## Delay
 
 A tempo-synced stereo delay with analog, tape and lo-fi characters.

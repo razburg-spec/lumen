@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include <rba/EditorSize.h>
+#include <rba/ProSlider.h>
 
 namespace
 {

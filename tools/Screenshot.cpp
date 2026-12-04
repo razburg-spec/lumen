@@ -58,9 +58,81 @@ static void playDrums (LumenProcessor& proc, Display& display, double playSecond
     }
 }
 
+// Smoothness check: plays the drum loop in host-sized blocks, renders the display at 60 Hz
+// in between (as the screen refresh would), and reports how much the picture changes from
+// frame to frame and how often it reverses direction (flicker).
+static int jitterTest (int hostBlock)
+{
+    constexpr double sr = 48000.0;
+    std::unique_ptr<LumenProcessor> proc (dynamic_cast<LumenProcessor*> (createPluginFilter()));
+    set (*proc, ParamID::revOn, 1.0f); set (*proc, ParamID::revDecay, 2.4f);
+    proc->setPlayConfigDetails (2, 2, sr, hostBlock);
+    proc->prepareToPlay (sr, hostBlock);
+    std::unique_ptr<juce::AudioProcessorEditor> editor (proc->createEditor());
+    editor->setSize (LumenView::designWidth, LumenView::designHeight);
+    auto* view = dynamic_cast<LumenView*> (editor->getChildComponent (0));
+    auto& display = view->getDisplay();
+
+    juce::AudioBuffer<float> buffer (2, hostBlock);
+    juce::MidiBuffer midi;
+    juce::Random rng (3);
+    const auto beat = sr * 60.0 / 110.0;
+    juce::int64 pos = 0;
+    double audioTime = 0.0;
+    juce::Image prev, prev2;
+    double sumDiff = 0.0; juce::int64 reversals = 0, changed = 0; int frames = 0;
+    for (double t = 0.0; t < 6.0; t += 1.0 / 60.0)
+    {
+        while (audioTime <= t)   // the host delivers whole blocks
+        {
+            for (int i = 0; i < hostBlock; ++i)
+            {
+                const auto n = pos + i;
+                const auto inBeat = std::fmod ((double) n, beat), tb = inBeat / sr;
+                float x = ((juce::int64) ((double) n / beat)) % 2 == 0
+                    ? 0.8f * (float) (std::sin (2.0 * juce::MathConstants<double>::pi * (55.0 + 90.0 * std::exp (-tb * 30.0)) * tb) * std::exp (-tb * 9.0))
+                    : (float) ((rng.nextFloat() * 2.0f - 1.0f) * 0.5 * std::exp (-tb * 22.0));
+                x += (rng.nextFloat() * 2.0f - 1.0f) * 0.12f * (float) std::exp (-std::fmod ((double) n, beat * 0.5) / sr * 60.0);
+                buffer.setSample (0, i, x); buffer.setSample (1, i, x);
+            }
+            proc->processBlock (buffer, midi);
+            pos += hostBlock;
+            audioTime += hostBlock / sr;
+        }
+        display.advanceLive (1.0 / 60.0);
+        auto img = display.createComponentSnapshot (display.getLocalBounds(), true, 1.0f);
+        if (t > 2.0 && prev.isValid() && prev2.isValid())
+        {
+            juce::Image::BitmapData a (img, juce::Image::BitmapData::readOnly), b (prev, juce::Image::BitmapData::readOnly),
+                                    c (prev2, juce::Image::BitmapData::readOnly);
+            for (int y = 0; y < img.getHeight(); y += 2)
+                for (int x = 0; x < img.getWidth(); x += 2)
+                {
+                    const int v0 = a.getPixelColour (x, y).getBrightness() * 255, v1 = b.getPixelColour (x, y).getBrightness() * 255,
+                              v2 = c.getPixelColour (x, y).getBrightness() * 255;
+                    sumDiff += std::abs (v0 - v1);
+                    if (v0 != v1) ++changed;
+                    if ((v0 - v1) * (v1 - v2) < -4) ++reversals;   // went one way, then back
+                }
+            ++frames;
+        }
+        prev2 = prev; prev = img;
+    }
+    std::printf ("host block %d: mean change/frame %.3f, flicker reversals/frame %.0f, changed px/frame %.0f\n",
+                 hostBlock, sumDiff / frames, (double) reversals / frames, (double) changed / frames);
+    editor.reset();
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
+    if (argc > 1 && juce::String (argv[1]) == "--jitter")
+    {
+        for (int block : { 256, 1024, 2048 })
+            jitterTest (block);
+        return 0;
+    }
     const juce::File outDir (argc > 1 ? juce::String (argv[1]) : juce::File::getCurrentWorkingDirectory().getFullPathName());
     outDir.createDirectory();
 

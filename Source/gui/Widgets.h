@@ -6,7 +6,7 @@
 using APVTS = juce::AudioProcessorValueTreeState;
 
 // Rotary control with its name above and a formatted value below.
-// Double-click resets, Cmd/Ctrl/Alt-drag switches to fine (velocity) mode.
+// Knob conventions live in rba::ProSlider (double-click types a value, Cmd/Ctrl-click resets).
 class Knob : public juce::Component
 {
 public:

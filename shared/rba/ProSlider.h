@@ -124,6 +124,21 @@ namespace rba
         return pt;
     }
 
+    // The footer hint for knobs, matching what ProSlider really does in this host.
+    inline juce::String knobHint()
+    {
+        const auto dot = juce::String::fromUTF8 ("  \xc2\xb7  ");
+       #if JUCE_MAC
+        if (hostIsProTools())
+            return "Double-click: type a value" + dot + juce::String::fromUTF8 ("\xe2\x8c\xa5-click resets") + dot + juce::String::fromUTF8 ("\xe2\x8c\x98-drag: fine");
+        return "Double-click: type a value" + dot + juce::String::fromUTF8 ("\xe2\x8c\x98-click resets") + dot + "Shift-drag: fine";
+       #else
+        if (hostIsProTools())
+            return "Double-click: type a value" + dot + "Alt-click resets" + dot + "Ctrl-drag: fine";
+        return "Double-click: type a value" + dot + "Ctrl-click resets" + dot + "Shift-drag: fine";
+       #endif
+    }
+
     class ProSlider : public juce::Slider
     {
     public:

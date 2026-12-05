@@ -46,11 +46,13 @@ float GravityEngine::staticGainReduction (float levelDb, float thresholdDb, floa
 void GravityEngine::prepare (double sampleRate, int maxBlockSize, int numChannels)
 {
     fs = sampleRate;
-    channels = juce::jlimit (1, 2, numChannels);
+    channels = juce::jlimit (1, maxCh, numChannels);
     maxBlock = juce::jmax (16, maxBlockSize);
+    buildZones();
 
-    dry.setSize (2, maxBlock, false, true, true);
-    colourBuf.setSize (2, maxBlock, false, true, true);
+    dry.setSize (juce::jmax (2, channels), maxBlock, false, true, true);
+    colourBuf.setSize (juce::jmax (2, channels), maxBlock, false, true, true);
+    lfeAside.setSize (1, maxBlock, false, true, true);
 
     os2 = std::make_unique<juce::dsp::Oversampling<float>> ((size_t) channels, 1,
               juce::dsp::Oversampling<float>::filterHalfBandPolyphaseIIR, true, false);
@@ -64,7 +66,7 @@ void GravityEngine::prepare (double sampleRate, int maxBlockSize, int numChannel
     mixAmount.reset (sampleRate, 0.03);
     outGain.reset (sampleRate, 0.05);
 
-    for (int ch = 0; ch < 2; ++ch)
+    for (int ch = 0; ch < maxCh; ++ch)
     {
         lowSplit[ch].setCutoff (90.0f, (float) fs);
         topLp[ch].setCutoff (14000.0f, (float) fs);
@@ -74,13 +76,14 @@ void GravityEngine::prepare (double sampleRate, int maxBlockSize, int numChannel
 
 void GravityEngine::reset()
 {
-    rmsState = grEnv = grFast = grSlow = lastGainDb = 0.0f;
+    for (auto& z : zs) z = {};
+    linkEnv = linkTarget = 0.0f;
     for (auto& h : hpf) h.reset();
     for (auto& h : modeHpf) h.reset();
     lastHpf = lastModeHpf = -1.0f;
     for (auto& f : lowSplit) f.reset();
     for (auto& f : topLp) f.reset();
-    for (int ch = 0; ch < 2; ++ch) dcIn[ch] = dcOut[ch] = 0.0f;
+    for (int ch = 0; ch < maxCh; ++ch) dcIn[ch] = dcOut[ch] = 0.0f;
     inherentEnv = 0.0f;
     if (os2 != nullptr) os2->reset();
     if (os4 != nullptr) os4->reset();
@@ -93,6 +96,19 @@ void GravityEngine::reset()
     autoGainDb = autoGainTarget = 0.0f;
     lastOversampling = -1;
     firstBlock = true;
+}
+
+void GravityEngine::buildZones()
+{
+    // Mono and stereo: every channel in zone 0 (exactly the original single detector).
+    zoneCount.fill (0);
+    multiZone = layout.isImmersive() && layout.numChannels == channels;
+    for (int c = 0; c < channels; ++c)
+    {
+        const int z = multiZone ? layout.zone[(size_t) c] : 0;
+        zoneOf[(size_t) c] = z;
+        zoneCh[(size_t) z][(size_t) zoneCount[(size_t) z]++] = c;
+    }
 }
 
 void GravityEngine::process (juce::AudioBuffer<float>& main, const juce::AudioBuffer<float>* sidechain, const Params& p)
@@ -150,7 +166,27 @@ void GravityEngine::processChunk (juce::AudioBuffer<float>& main, const juce::Au
     const int numCh = juce::jmin (channels, main.getNumChannels());
     const auto& v = GravityModes::voice (p.mode);
 
-    float* ch[2] = { main.getWritePointer (0, start), main.getWritePointer (numCh > 1 ? 1 : 0, start) };
+    float* ch[maxCh];
+    for (int c = 0; c < numCh; ++c)
+        ch[c] = main.getWritePointer (c, start);
+    if (numCh == 1)
+        ch[1] = ch[0];
+
+    // The LFE passes untouched unless Process LFE is on: put it aside and restore it at the end.
+    const int lfeZone = rba::immersive::lfe;
+    const bool lfeActive = multiZone && p.processLfe;
+    const bool lfeAsideNow = multiZone && ! p.processLfe && zoneCount[(size_t) lfeZone] > 0;
+    if (lfeAsideNow)
+        lfeAside.copyFrom (0, 0, ch[zoneCh[(size_t) lfeZone][0]], n);
+
+    // The channels the dynamics are measured on (all but an untouched LFE).
+    const float* procCh[maxCh];
+    int numProc = 0;
+    for (int c = 0; c < numCh; ++c)
+        if (! (lfeAsideNow && zoneOf[(size_t) c] == lfeZone))
+            procCh[numProc++] = ch[c];
+    if (numProc == 1)
+        procCh[1] = procCh[0];
     const float* keyCh[2] = { nullptr, nullptr };
     int keyChannels = 0;
     if (key != nullptr)
@@ -169,18 +205,31 @@ void GravityEngine::processChunk (juce::AudioBuffer<float>& main, const juce::Au
     }
     meters.inputPeak.store (juce::jmax (meters.inputPeak.load(), inPeak));
     {
-        const float* in[2] = { dry.getReadPointer (0), dry.getReadPointer (numCh > 1 ? 1 : 0) };
-        measure (in, nullptr, numCh, n, true);
+        const float* in[maxCh];
+        int k = 0;
+        for (int c = 0; c < numCh; ++c)
+            if (! (lfeAsideNow && zoneOf[(size_t) c] == lfeZone))
+                in[k++] = dry.getReadPointer (c);
+        if (k == 1)
+            in[1] = in[0];
+        measure (in, nullptr, numProc, n, true);
     }
 
     // ---- Compressor -------------------------------------------------------------------------
     const bool active = p.ratio > 1.0f;
-    float maxGr = 0.0f;
+    float maxGr = 0.0f, ownMaxGr = 0.0f;
+    std::array<float, numZones> zoneMax {};
     float releaseUsed = p.releaseMs * v.releaseScale;
     if (p.releaseMode == ReleaseMode::sync)
         releaseUsed = syncReleaseMs (p.syncBeats, p.bpm);   // exactly the note length, no mode scaling
 
-    if (active || grEnv > 0.0f || grFast > 0.0f || grSlow > 0.0f)
+    // Link group: the largest reduction of the other instances, as a floor (published after the block).
+    const bool linked = p.linkGroup > 0 && link.valid();
+    bool anyState = false;
+    for (auto& z : zs)
+        anyState = anyState || z.env > 0.0f || z.fast > 0.0f || z.slow > 0.0f;
+
+    if (active || anyState || (linked && (linkTarget > 0.0f || linkEnv > 0.0f)))
     {
         const bool useHpf = p.scHpfHz > 21.0f;
         if (useHpf && std::abs (p.scHpfHz - lastHpf) > 0.01f)
@@ -207,28 +256,17 @@ void GravityEngine::processChunk (juce::AudioBuffer<float>& main, const juce::Au
         const bool feedback = p.topology == Topology::feedback;
         const bool autoRel = p.releaseMode == ReleaseMode::automatic;
 
-        for (int i = 0; i < n; ++i)
+        const float aLink = timeCoeff (5.0f, fs);
+        const int lfeZ = rba::immersive::lfe;
+
+        // One zone's detector and envelope (the original single-detector code, per zone).
+        auto zoneGain = [&] (ZoneState& st, float pk, float ms) -> float
         {
-            // Detector input: the external key, the input (feed-forward) or the output (feedback).
-            const float fbGain = feedback ? dbToGain (lastGainDb) : 1.0f;
-            float pk = 0.0f, ms = 0.0f;
-            const int dCh = keyChannels > 0 ? keyChannels : numCh;
-            for (int c = 0; c < dCh; ++c)
-            {
-                float x = keyChannels > 0 ? keyCh[c][i] : ch[c][i] * fbGain;
-                if (useHpf)
-                    x = hpf[c].process (x);
-                if (useModeHpf)
-                    x = modeHpf[c].process (x);
-                pk = juce::jmax (pk, std::abs (x));
-                ms += x * x;
-            }
-            ms /= (float) dCh;
-            rmsState = ms + (rmsState - ms) * cRms;
+            st.rms = ms + (st.rms - ms) * cRms;
 
             // Peak <-> AVG: blend the instantaneous peak with the averaged level (scaled so a sine
             // reads the same on both).
-            const float level = (1.0f - avg) * pk + avg * std::sqrt (2.0f * rmsState);
+            const float level = (1.0f - avg) * pk + avg * std::sqrt (2.0f * st.rms);
             const float levelDb = gainToDb (level);
 
             float target = 0.0f;
@@ -241,40 +279,138 @@ void GravityEngine::processChunk (juce::AudioBuffer<float>& main, const juce::Au
 
             // Attack: some circuits grab big overs faster than small ones.
             float att = aAtt;
-            if (v.attackCurve > 0.0f && target > grEnv)
-                att = std::exp (logAtt * (1.0f + v.attackCurve * juce::jmin (4.0f, (target - grEnv) / 6.0f)));
+            if (v.attackCurve > 0.0f && target > st.env)
+                att = std::exp (logAtt * (1.0f + v.attackCurve * juce::jmin (4.0f, (target - st.env) / 6.0f)));
 
             // Program-dependent release: a fast stage recovers from short peaks, a slow stage
             // builds up under sustained compression and holds it smoothly.
-            grFast = target > grFast ? target + (grFast - target) * att : target + (grFast - target) * aFast;
-            grSlow = target > grSlow ? target + (grSlow - target) * aAttSlow : target + (grSlow - target) * aSlow;
-            const float autoGr = juce::jmax (grFast, grSlow);
-            grEnv = target > grEnv ? target + (grEnv - target) * att : target + (grEnv - target) * aRel;
+            st.fast = target > st.fast ? target + (st.fast - target) * att : target + (st.fast - target) * aFast;
+            st.slow = target > st.slow ? target + (st.slow - target) * aAttSlow : target + (st.slow - target) * aSlow;
+            const float autoGr = juce::jmax (st.fast, st.slow);
+            st.env = target > st.env ? target + (st.env - target) * att : target + (st.env - target) * aRel;
 
             float gr;
             if (autoRel)
             {
                 gr = autoGr;
-                grEnv = gr;
+                st.env = gr;
             }
             else
             {
                 // Manual / Sync release, with the mode's own share of program dependence.
-                gr = grEnv + (juce::jmax (grEnv, autoGr) - grEnv) * blend;
+                gr = st.env + (juce::jmax (st.env, autoGr) - st.env) * blend;
             }
             if (gr < 1.0e-6f)
-                gr = grEnv = grFast = grSlow = 0.0f;
+                gr = st.env = st.fast = st.slow = 0.0f;
+            return gr;
+        };
 
-            lastGainDb = -gr;
-            maxGr = juce::jmax (maxGr, gr);
-            if (gr > 0.0f)
+        for (int i = 0; i < n; ++i)
+        {
+            std::array<float, numZones> zgr {};
+            if (keyChannels > 0 || ! multiZone)
             {
-                const float g = dbToGain (-gr);
+                // Detector input: the external key, the input (feed-forward) or the output (feedback).
+                auto& st = zs[0];
+                const float fbGain = feedback ? dbToGain (st.lastGainDb) : 1.0f;
+                float pk = 0.0f, ms = 0.0f;
+                const int dCh = keyChannels > 0 ? keyChannels : zoneCount[0];
+                for (int k = 0; k < dCh; ++k)
+                {
+                    const int c = keyChannels > 0 ? k : zoneCh[0][(size_t) k];
+                    float x = keyChannels > 0 ? keyCh[c][i] : ch[c][i] * fbGain;
+                    if (useHpf)
+                        x = hpf[c].process (x);
+                    if (useModeHpf)
+                        x = modeHpf[c].process (x);
+                    pk = juce::jmax (pk, std::abs (x));
+                    ms += x * x;
+                }
+                ms /= (float) dCh;
+                zgr.fill (zoneGain (st, pk, ms));   // one gain for every channel
+            }
+            else
+            {
+                // Immersive: a detector per zone, then Zone Link.
+                for (int z = 0; z < numZones; ++z)
+                {
+                    if (zoneCount[(size_t) z] == 0 || (z == lfeZ && ! lfeActive))
+                        continue;
+                    auto& st = zs[(size_t) z];
+                    const float fbGain = feedback ? dbToGain (st.lastGainDb) : 1.0f;
+                    float pk = 0.0f, ms = 0.0f;
+                    for (int k = 0; k < zoneCount[(size_t) z]; ++k)
+                    {
+                        const int c = zoneCh[(size_t) z][(size_t) k];
+                        float x = ch[c][i] * fbGain;
+                        if (useHpf)
+                            x = hpf[c].process (x);
+                        if (useModeHpf)
+                            x = modeHpf[c].process (x);
+                        pk = juce::jmax (pk, std::abs (x));
+                        ms += x * x;
+                    }
+                    ms /= (float) zoneCount[(size_t) z];
+                    zgr[(size_t) z] = zoneGain (st, pk, ms);
+                }
+                rba::immersive::linkZones (zgr, p.zoneLink, lfeActive);
+            }
+
+            float own = 0.0f;
+            for (int z = 0; z < numZones; ++z)
+                own = juce::jmax (own, zgr[(size_t) z]);
+            ownMaxGr = juce::jmax (ownMaxGr, own);
+            if (linked)
+            {
+                linkEnv = linkTarget + (linkEnv - linkTarget) * aLink;
+                if (linkEnv < 1.0e-6f && linkTarget <= 0.0f)
+                    linkEnv = 0.0f;
+                for (int z = 0; z < numZones; ++z)
+                    if (zoneCount[(size_t) z] > 0 && (z != lfeZ || lfeActive || ! multiZone))
+                        zgr[(size_t) z] = juce::jmax (zgr[(size_t) z], linkEnv);
+            }
+
+            for (int z = 0; z < numZones; ++z)
+            {
+                const float gr = zgr[(size_t) z];
+                zs[(size_t) z].lastGainDb = -gr;
+                zoneMax[(size_t) z] = juce::jmax (zoneMax[(size_t) z], gr);
+                maxGr = juce::jmax (maxGr, gr);
+            }
+            if (! multiZone)
+            {
+                const float gr = zgr[0];
+                if (gr > 0.0f)
+                {
+                    const float g = dbToGain (-gr);
+                    for (int c = 0; c < numCh; ++c)
+                        ch[c][i] *= g;
+                }
+            }
+            else
+            {
                 for (int c = 0; c < numCh; ++c)
-                    ch[c][i] *= g;
+                {
+                    const float gr = zgr[(size_t) zoneOf[(size_t) c]];
+                    if (gr > 0.0f)
+                        ch[c][i] *= dbToGain (-gr);
+                }
             }
         }
     }
+    {
+        // Publish our own reduction (before the floor) and read the group's for the next block.
+        int members = 0;
+        const float groupDb = link.exchange (linked ? p.linkGroup : 0, linked ? ownMaxGr : 0.0f, members);
+        linkTarget = linked ? groupDb : 0.0f;
+        if (! linked)
+            linkEnv = 0.0f;
+        meters.linkMembers.store (members);
+        meters.linkFloorDb.store (linkTarget);
+    }
+    for (int z = 0; z < numZones; ++z)
+        if (zoneMax[(size_t) z] > meters.zoneGrDb[(size_t) z].load())
+            meters.zoneGrDb[(size_t) z] = zoneMax[(size_t) z];
     meters.gainReductionDb.store (maxGr);
     meters.releaseMsInUse.store (p.releaseMode == ReleaseMode::automatic ? v.autoSlowMs : releaseUsed);
 
@@ -304,10 +440,7 @@ void GravityEngine::processChunk (juce::AudioBuffer<float>& main, const juce::Au
         colourBlock (ch, numCh, n, p, maxGr);
 
     // Output analysis (before the output gain, which doesn't change the shape of the dynamics).
-    {
-        const float* out[2] = { ch[0], ch[1] };
-        measure (out, nullptr, numCh, n, false);
-    }
+    measure (procCh, nullptr, numProc, n, false);
     const float glue = std::sqrt (juce::jmax (0.0f, inA.varDb)) - std::sqrt (juce::jmax (0.0f, outA.varDb));
     meters.glueDb.store (active ? glue : 0.0f);
     meters.punchLossDb.store (active ? inA.crestDb - outA.crestDb : 0.0f);
@@ -339,9 +472,17 @@ void GravityEngine::processChunk (juce::AudioBuffer<float>& main, const juce::Au
         }
     }
 
+    if (lfeAsideNow)
+        juce::FloatVectorOperations::copy (ch[zoneCh[(size_t) lfeZone][0]], lfeAside.getReadPointer (0), n);
+
     float outPeak = 0.0f;
     for (int c = 0; c < numCh; ++c)
-        outPeak = juce::jmax (outPeak, main.getMagnitude (c, start, n));
+    {
+        const float m = main.getMagnitude (c, start, n);
+        outPeak = juce::jmax (outPeak, m);
+        if (m > meters.channelPeak[(size_t) c].load())
+            meters.channelPeak[(size_t) c] = m;
+    }
     meters.outputPeak.store (juce::jmax (meters.outputPeak.load(), outPeak));
 
     // A mono track: keep the second channel buffer in step if the host gave us one.

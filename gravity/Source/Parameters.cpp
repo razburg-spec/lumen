@@ -51,5 +51,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     layout.add (std::make_unique<APF> (juce::ParameterID { mix, 1 }, "Mix", Range (0.0f, 100.0f, 0.1f), 100.0f, unit ("%")));
     layout.add (std::make_unique<APF> (juce::ParameterID { makeup, 1 }, "Makeup", Range (-12.0f, 24.0f, 0.1f), 0.0f, unit ("dB")));
     layout.add (std::make_unique<APB> (juce::ParameterID { autoGain, 1 }, "Auto Gain", false));
+    // Immersive and Link (appended last; Off / 100% / LFE untouched leave older sessions exactly as they were).
+    layout.add (std::make_unique<APF> (juce::ParameterID { zoneLink, 1 }, "Zone Link", Range (0.0f, 100.0f, 0.1f), 100.0f, unit ("%")));
+    layout.add (std::make_unique<APB> (juce::ParameterID { processLfe, 1 }, "Process LFE", false));
+    layout.add (std::make_unique<APC> (juce::ParameterID { linkGroup, 1 }, "Link Group", Choices::linkGroups(), 0));
     return layout;
 }

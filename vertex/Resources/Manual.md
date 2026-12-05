@@ -32,6 +32,17 @@ The readout on the gain reduction meter shows how much the low band is being hel
 - Width: 100% leaves the stereo image unchanged. Below 100% the image narrows, down to mono at 0%. Above 100%, only what is above about 250 Hz is widened (or above the Mono Bass frequency, if that is higher), so the low end never gets boomy or out of phase. The widening stops before the sides would outweigh the centre, so the master stays mono-compatible, and the overall level is kept constant, so wider never just means louder. The limiter comes after it and catches any extra peaks.
 - Mono Bass: folds the stereo low end to mono below this frequency. A steep filter on the side signal only, so the centre keeps all its weight. Keeps the sub solid on club systems, phones and vinyl.
 
+## Immersive (speaker layouts)
+
+Put it on a track or bus with a speaker layout from 5.0 up to 9.1.6 (5.1, 7.1, 7.1.2, 7.1.4, 7.1.6, 9.1.6 and the rest; in Pro Tools Studio up to 7.1.6, 9.1.6 needs Pro Tools Ultimate). On mono and stereo tracks nothing changes. On a speaker layout the Stereo section becomes the Immersive section:
+
+- Zone Link: the channels are grouped into zones: front (L C R and wides), surrounds, and tops. At 100% one gain reduction drives every speaker, so the image never moves when a hit in one zone is limited. Lower values let each zone limit more on its own (louder, but a loud zone no longer pulls the others down), and 0% limits each zone completely independently. Every channel always stays under the ceiling.
+- LFE: off (the default), the LFE channel passes untouched, bit for bit, only delayed by the latency so it stays in time. On, the LFE is limited to the ceiling as its own zone.
+- Channel bars: the output of every speaker, grouped by zone. The gain reduction readout shows each zone (F, S, T and LFE when it is processed).
+- Loudness follows the multichannel standard (ITU-R BS.1770: surrounds weighted +1.5 dB, the LFE left out). The "Immersive -18" target sets -18 LUFS integrated and -1 dBTP, the usual delivery numbers for immersive music.
+
+Width and Mono Bass apply to stereo only and are hidden on speaker layouts.
+
 ## Quality
 
 - Oversample: oversampling while you play (1x to 16x). Higher catches more inter-sample peaks before the final true-peak stage and keeps Ember cleaner, at more CPU.

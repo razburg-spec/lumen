@@ -22,7 +22,8 @@ static void feed (RackProcessor& proc, int blocks, long long& n)
     const double sr = 48000.0;
     static std::mt19937 rng (5);
     std::normal_distribution<float> noise (0.0f, 1.0f);
-    juce::AudioBuffer<float> buf (2, 512);
+    const int numCh = juce::jmax (1, proc.getTotalNumInputChannels());
+    juce::AudioBuffer<float> buf (numCh, 512);
     juce::MidiBuffer midi;
     const int beat = (int) (sr * 0.5);
     for (int blk = 0; blk < blocks; ++blk)
@@ -35,6 +36,8 @@ static void feed (RackProcessor& proc, int blocks, long long& n)
             const float bed = 0.12f * noise (rng) + 0.2f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 220.0 * n / sr);
             buf.setSample (0, i, kick + bed);
             buf.setSample (1, i, kick + bed * 0.92f);
+            for (int c = 2; c < numCh; ++c)   // the other speakers: quieter, each a little different
+                buf.setSample (c, i, (0.35f + 0.04f * (float) (c % 5)) * (kick + bed) * (c == 3 ? 1.6f : 1.0f));
         }
         proc.processBlock (buf, midi);
     }
@@ -64,8 +67,30 @@ int main (int argc, char** argv)
     outDir.createDirectory();
 
     std::unique_ptr<RackProcessor> proc (dynamic_cast<RackProcessor*> (createPluginFilter()));
-    proc->setPlayConfigDetails (2, 2, 48000.0, 512);
+    // RACK_BUS=7.1.4 (or 5.1, 9.1.6, ...): run the rack and its units on that speaker layout.
+    juce::String suffixBus;
+    if (auto* bus = std::getenv ("RACK_BUS"))
+    {
+        for (auto& set : rba::immersive::supportedSets())
+            if (rba::immersive::Layout::describe (set) == juce::String (bus))
+            {
+                juce::AudioProcessor::BusesLayout l;
+                l.inputBuses.add (set);
+                l.outputBuses.add (set);
+                if (proc->setBusesLayout (l))
+                    suffixBus = "-" + juce::String (bus);
+            }
+    }
+    else
+        proc->setPlayConfigDetails (2, 2, 48000.0, 512);
+    proc->setRateAndBufferSizeDetails (48000.0, 512);
     proc->prepareToPlay (48000.0, 512);
+    for (int u = 0; u < proc->getNumUnits(); ++u)
+    {
+        auto& up = proc->getUnit (u).getProcessor();
+        std::cout << proc->getUnit (u).getKey() << ": " << rba::immersive::Layout::describe (up.getChannelLayoutOfBus (false, 0))
+                  << ", latency " << up.getLatencySamples() << std::endl;
+    }
     std::cout << "latency " << proc->getLatencySamples() << " samples" << std::endl;
     if (std::getenv ("RACK_AUDIT") != nullptr)
     {
@@ -201,7 +226,7 @@ int main (int argc, char** argv)
         hideOverlays (*editor);
         editor->setSize (RackView::designWidth, editor->getHeight() * RackView::designWidth / juce::jmax (1, editor->getWidth()));
         auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 2.0f);
-        auto file = outDir.getChildFile (name + ".png");
+        auto file = outDir.getChildFile (name + suffixBus + ".png");
         file.deleteFile();
         juce::FileOutputStream out (file);
         juce::PNGImageFormat().writeImageToStream (image, out);

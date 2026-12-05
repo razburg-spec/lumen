@@ -128,5 +128,5 @@ s.world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.012, 0.
 ortho_camera(uw / 2 * PX, -uh / 2 * PX, uw * PX, uh * PX, scale)
 s.render.filepath = out
 s.render.image_settings.file_format = 'JPEG'
-s.render.image_settings.quality = 93
+s.render.image_settings.quality = 97
 bpy.ops.render.render(write_still=True)

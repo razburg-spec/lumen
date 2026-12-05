@@ -1,5 +1,7 @@
 #include "Obsidian.h"
 #include <BinaryData.h>
+#include <map>
+#include <tuple>
 
 namespace Obsidian
 {
@@ -37,6 +39,77 @@ namespace Obsidian
         auto img = data != nullptr ? juce::ImageCache::getFromMemory (data, size) : juce::Image();
         cache[name] = img;
         return img;
+    }
+
+    namespace
+    {
+        // High-quality reduction: halve (2x2 box average) while the source is more than twice the target,
+        // then one high-quality resample to the exact size.
+        juce::Image reduceTo (const juce::Image& src, int w, int h)
+        {
+            juce::Image cur = src.convertedToFormat (juce::Image::ARGB);
+            while (cur.getWidth() >= 2 * w && cur.getHeight() >= 2 * h)
+            {
+                const int nw = cur.getWidth() / 2, nh = cur.getHeight() / 2;
+                juce::Image half (juce::Image::ARGB, nw, nh, false);
+                const juce::Image::BitmapData s (cur, juce::Image::BitmapData::readOnly);
+                juce::Image::BitmapData d (half, juce::Image::BitmapData::writeOnly);
+                for (int y = 0; y < nh; ++y)
+                {
+                    const auto* r0 = s.getLinePointer (2 * y);
+                    const auto* r1 = s.getLinePointer (2 * y + 1);
+                    auto* o = d.getLinePointer (y);
+                    for (int x = 0; x < nw; ++x)
+                        for (int c = 0; c < 4; ++c)
+                        {
+                            const int a = 8 * x + c;
+                            o[4 * x + c] = (juce::uint8) ((r0[a] + r0[a + 4] + r1[a] + r1[a + 4] + 2) >> 2);
+                        }
+                }
+                cur = half;
+            }
+            if (cur.getWidth() == w && cur.getHeight() == h)
+                return cur;
+            juce::Image out (juce::Image::ARGB, w, h, true);
+            juce::Graphics g (out);
+            g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+            g.drawImage (cur, juce::Rectangle<float> ((float) w, (float) h), juce::RectanglePlacement::stretchToFit);
+            return out;
+        }
+    }
+
+    void drawSharp (juce::Graphics& g, const char* name, juce::Rectangle<float> area, float opacity)
+    {
+        auto src = image (name);
+        if (! src.isValid() || area.isEmpty())
+            return;
+        // Physical pixels per design unit right here (window scale x Retina / Windows display scale).
+        const float px = juce::jmax (0.1f, g.getInternalContext().getPhysicalPixelScaleFactor());
+        const int w = juce::jlimit (1, 16384, juce::roundToInt (area.getWidth() * px));
+        const int h = juce::jlimit (1, 16384, juce::roundToInt (area.getHeight() * px));
+
+        struct Entry { juce::Image img; juce::uint32 used; };
+        static std::map<std::tuple<juce::String, int, int>, Entry> cache;
+        const auto key = std::make_tuple (juce::String (name), w, h);
+        auto it = cache.find (key);
+        if (it == cache.end())
+        {
+            if (cache.size() > 24)   // a window resize leaves old sizes behind: drop the oldest
+            {
+                auto oldest = cache.begin();
+                for (auto e = cache.begin(); e != cache.end(); ++e)
+                    if (e->second.used < oldest->second.used) oldest = e;
+                cache.erase (oldest);
+            }
+            it = cache.emplace (key, Entry { reduceTo (src, w, h), 0 }).first;
+        }
+        it->second.used = juce::Time::getMillisecondCounter();
+
+        juce::Graphics::ScopedSaveState state (g);
+        g.setOpacity (opacity);
+        // Same pixel count as the area covers: drawn without resampling.
+        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
+        g.drawImage (it->second.img, area, juce::RectanglePlacement::stretchToFit);
     }
 
     void drawTracked (juce::Graphics& g, const juce::String& text, juce::Rectangle<float> area, juce::Font font, float trackingEm,
@@ -131,14 +204,10 @@ namespace Obsidian
 
         // Knob body (3D render with its own shadow).
         const char* sprite = size == Size::big ? "knob_big_png" : (size == Size::small ? "knob_small_png" : "knob_mini_png");
-        auto img = image (sprite);
-        if (img.isValid())
+        if (image (sprite).isValid())
         {
             const auto area = dial.withSizeKeepingCentre (dial.getWidth() * 1.5f, dial.getHeight() * 1.5f);
-            g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-            g.setOpacity (enabled ? 1.0f : 0.55f);
-            g.drawImage (img, area, juce::RectanglePlacement::stretchToFit);
-            g.setOpacity (1.0f);
+            drawSharp (g, sprite, area, enabled ? 1.0f : 0.55f);
         }
         else
         {

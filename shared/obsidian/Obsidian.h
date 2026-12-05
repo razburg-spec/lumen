@@ -50,6 +50,11 @@ namespace Obsidian
     // A binary resource image by its BinaryData name (cached).
     juce::Image image (const char* resourceName);
 
+    // Draws a rendered image sharply at any window size and screen density: the source is reduced to
+    // exactly the physical pixels it covers (in halving steps, so nothing aliases) and drawn 1:1.
+    // Use it for every 3D render instead of g.drawImage.
+    void drawSharp (juce::Graphics&, const char* resourceName, juce::Rectangle<float> area, float opacity = 1.0f);
+
     // Draws text with letter spacing (tracking in em) inside an area.
     void drawTracked (juce::Graphics&, const juce::String&, juce::Rectangle<float>, juce::Font, float trackingEm,
                       juce::Justification);

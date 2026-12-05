@@ -10,6 +10,10 @@ def reset():
     s.cycles.device = 'CPU'
     s.cycles.use_denoising = True
     s.cycles.denoiser = 'OPENIMAGEDENOISE'
+    # Keep fine detail (screws, brushed metal, edges) sharp: accurate prefilter, high-quality denoise.
+    s.cycles.denoising_prefilter = 'ACCURATE'
+    try: s.cycles.denoising_quality = 'HIGH'
+    except Exception: pass
     s.view_settings.view_transform = 'Standard'
     s.render.film_transparent = False
     return s

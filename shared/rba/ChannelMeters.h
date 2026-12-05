@@ -27,7 +27,10 @@ namespace rba
             static const int zoneRank[] = { 0, 2, 3, 1 };
             auto frontRank = [] (const juce::String& nm)
             {
-                if (nm == "Lw") return 0; if (nm == "L") return 1; if (nm == "C") return 2; if (nm == "R") return 3; if (nm == "Rw") return 4;
+                static const char* const frontOrder[] = { "Lw", "L", "C", "R", "Rw" };
+                for (int i = 0; i < 5; ++i)
+                    if (nm == frontOrder[i])
+                        return i;
                 return 5;
             };
             for (int c = 0; c < immersive::maxChannels; ++c) order[(size_t) c] = c;

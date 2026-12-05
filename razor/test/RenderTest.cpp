@@ -437,6 +437,92 @@ int main()
         check (e.meters.audibilityDb.load() > -60.0f && e.meters.audibilityDb.load() < 0.0f, "audibility meter reads (dB)", e.meters.audibilityDb.load());
     }
 
+    // Immersive (7.1.4, 9.1.6): every channel under the ceiling, LFE untouched, Zone Link on the detector.
+    {
+        using S = juce::AudioChannelSet;
+        namespace imm = rba::immersive;
+        const auto layout = imm::Layout::fromChannelSet (S::create7point1point4());
+        const int nch = layout.numChannels;
+        int lfeCh = -1;
+        for (int c = 0; c < nch; ++c) if (layout.zone[(size_t) c] == imm::lfe) lfeCh = c;
+        const auto st = drums (5.0);
+        juce::AudioBuffer<float> in (nch, st.getNumSamples());
+        for (int c = 0; c < nch; ++c)
+            for (int i = 0; i < st.getNumSamples(); ++i)
+                in.setSample (c, i, (c == lfeCh ? 1.4f : 1.0f) * st.getSample (c % 2, (i + 53 * c) % st.getNumSamples()));
+
+        auto renderImm = [&] (const juce::AudioBuffer<float>& src, const Params& p, const imm::Layout& l, int& lat)
+        {
+            RazorEngine e; e.setLayout (l); e.prepare (fs, 512, l.numChannels);
+            lat = e.latencyFor (p);
+            juce::AudioBuffer<float> out (src);
+            run (e, out, p);
+            return out;
+        };
+        Params p; p.driveDb = 12.0f; p.ceilingDb = -1.0f;
+        int lat = 0;
+        auto out = renderImm (in, p, layout, lat);
+        float worst = 0.0f;
+        for (int c = 0; c < nch; ++c)
+            if (c != lfeCh) for (int i = 4800; i < out.getNumSamples(); ++i) worst = std::max (worst, std::abs (out.getSample (c, i)));
+        check (juce::Decibels::gainToDecibels (worst) <= -0.999, "7.1.4 +12 dB: every channel under -1 dBFS", juce::Decibels::gainToDecibels (worst));
+        float lfeDiff = 0.0f;
+        for (int i = lat; i < out.getNumSamples(); ++i)
+            lfeDiff = std::max (lfeDiff, std::abs (out.getSample (lfeCh, i) - in.getSample (lfeCh, i - lat)));
+        check (lfeDiff == 0.0f, "7.1.4: LFE passes bit-exact, delayed by the latency", lfeDiff);
+
+        auto q = p; q.processLfe = true;
+        auto o2 = renderImm (in, q, layout, lat);
+        float lfePk = 0.0f;
+        for (int i = 4800; i < o2.getNumSamples(); ++i) lfePk = std::max (lfePk, std::abs (o2.getSample (lfeCh, i)));
+        check (juce::Decibels::gainToDecibels (lfePk) <= -0.999, "Process LFE: LFE under -1 dBFS too", juce::Decibels::gainToDecibels (lfePk));
+
+        // Zone Link on Transient/Body: hits only in the tops; a steady tone in front just under the ceiling.
+        auto linkTest = [&] (float link)
+        {
+            juce::AudioBuffer<float> b (nch, (int) (3.0 * fs));
+            const auto hits = drums (3.0, 0.9f, 0.0f);
+            for (int c = 0; c < nch; ++c)
+                for (int i = 0; i < b.getNumSamples(); ++i)
+                {
+                    float v = 0.0f;
+                    if (layout.zone[(size_t) c] == imm::top) v = 2.2f * hits.getSample (0, i);
+                    else if (layout.zone[(size_t) c] == imm::front) v = 0.6f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 300.0 * i / fs);
+                    b.setSample (c, i, v);
+                }
+            Params r; r.split = true; r.transientDb = 6.0f; r.bodyDb = 0.0f; r.zoneLink = link;
+            int l = 0;
+            auto o = renderImm (b, r, layout, l);
+            double e = 0.0, ref = 0.0;
+            for (int i = 9600; i < b.getNumSamples() - l; ++i)
+            {
+                const double d = o.getSample (layout.left, i + l) - b.getSample (layout.left, i);
+                e += d * d; ref += (double) b.getSample (layout.left, i) * b.getSample (layout.left, i);
+            }
+            return 10.0 * std::log10 (e / ref + 1e-20);
+        };
+        const double linked = linkTest (1.0f), free = linkTest (0.0f);
+        check (linked > free + 20.0, "Zone Link 100%: front shaped by the tops' hits (error dB)", linked);
+        check (free < -60.0, "Zone Link 0%: front untouched by the tops' hits (error dB)", free);
+
+        // 9.1.6 at 4x with everything on: finite, under the ceiling, CPU.
+        {
+            const auto big = imm::Layout::fromChannelSet (S::create9point1point6());
+            juce::AudioBuffer<float> b (big.numChannels, (int) (10.0 * fs));
+            const auto d = drums (10.0);
+            int bigLfe = -1;
+            for (int c = 0; c < big.numChannels; ++c) { b.copyFrom (c, 0, d, c % 2, 0, d.getNumSamples()); if (big.zone[(size_t) c] == imm::lfe) bigLfe = c; }
+            Params r; r.driveDb = 12.0f; r.ceilingDb = -1.0f; r.split = true; r.transientDb = 3.0f; r.bands = true; r.warmth = 0.4f; r.zoneLink = 0.5f;
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            int l = 0;
+            auto o = renderImm (b, r, big, l);
+            const double secs = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
+            o.clear (bigLfe, 0, o.getNumSamples());
+            check (juce::Decibels::gainToDecibels (peak (o, 4800)) <= -0.999, "9.1.6 bands + split + warmth: under -1 dBFS", juce::Decibels::gainToDecibels (peak (o, 4800)));
+            check (secs < 10.0, "9.1.6 at 4x runs faster than real time (CPU % of one core)", 100.0 * secs / 10.0);
+        }
+    }
+
     std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures, failures == 1 ? "" : "s");
     return failures == 0 ? 0 : 1;
 }

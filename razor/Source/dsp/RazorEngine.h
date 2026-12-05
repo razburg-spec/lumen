@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_dsp/juce_dsp.h>
 #include "Envelope.h"
+#include <rba/Immersive.h>
 
 // The whole Razor signal path. Self-contained (no plug-in or parameter classes), so the plug-in,
 // the offline render test and the Pro Partner Rack all run the same code.
@@ -27,6 +28,11 @@
 // gain envelope takes it down smoothly instead of clipping again at the host rate (which would bring the
 // aliasing straight back).
 //
+// Immersive (5.0 .. 9.1.6): every channel is clipped on its own (clipping never moves the image), the
+// transient detector and Lock work per zone (Front, Surround, Top, LFE) pulled together by Zone Link.
+// The LFE passes untouched (only delayed) unless Process LFE is on. M/S is stereo only. Mono and stereo
+// run exactly the same arithmetic as before.
+//
 // The latency is the same at every oversampling factor (each is padded to the slowest), so switching
 // between real time and an offline render never shifts the audio.
 class RazorEngine
@@ -34,6 +40,8 @@ class RazorEngine
 public:
     enum class Stereo { leftRight = 0, midSide };
     static constexpr int maxStages = 5;   // 2^5 = 32x (offline)
+    static constexpr int maxCh = rba::immersive::maxChannels;
+    static constexpr int numZones = rba::immersive::numZones;
 
     struct Params
     {
@@ -57,6 +65,8 @@ public:
         bool lock = true;             // final sample-peak guard at the ceiling
         bool delta = false;           // listen to what the clipper takes away
         bool levelMatch = false;      // take the Drive back out for listening
+        float zoneLink = 1.0f;        // Immersive: 1 = one detector / Lock for all zones, 0 = per zone
+        bool processLfe = false;      // Immersive: false = LFE passes untouched
     };
 
     struct Meters
@@ -67,12 +77,17 @@ public:
         std::atomic<float> audibilityDb { -120.0f };                  // removed energy relative to the signal (dB)
         std::atomic<float> clippedPercent { 0.0f };                   // share of samples being clipped (last ~300 ms)
         std::atomic<int> oversamplingInUse { 4 };
+        std::array<std::atomic<float>, numZones> zoneClipDb {};      // Immersive: clip depth per zone (dB), max since last read
+        std::array<std::atomic<float>, maxCh> channelPeak {};        // output peak per channel, max since last read
 
         // Rolling history for the Clip Map: one column every 10 ms.
         static constexpr int historySize = 1024;
         std::array<std::atomic<float>, historySize> histIn {}, histOut {}, histClip {}, histTrans {};
         std::atomic<int> historyWrite { 0 };
     };
+
+    // Speaker layout (call before prepare; mono/stereo need nothing).
+    void setLayout (const rba::immersive::Layout& l) { layout = l; }
 
     void prepare (double sampleRate, int maxBlockSize, int numChannels);
     void reset();
@@ -149,18 +164,29 @@ private:
 
     void configure (const Params&);
     void detectTransients (const juce::AudioBuffer<float>&, int nc, int n, const Params&);
+    void detectZones (const juce::AudioBuffer<float>&, int nc, int n, const Params&);
     void clipOversampled (juce::dsp::AudioBlock<float>&, const Params&);
     void finish (juce::AudioBuffer<float>&, int nc, int n, const Params&);
     juce::dsp::Oversampling<float>* oversampler (int stages) const;
 
+    bool clipped (int c, const Params& p) const { return zoneOf[(size_t) c] != rba::immersive::lfe || p.processLfe; }
+    void passLfe (juce::AudioBuffer<float>&, int n, bool restore);
+
     double fs = 48000.0;
     int channels = 2, maxBlock = 512;
+    rba::immersive::Layout layout;
+    std::array<int, maxCh> zoneOf {};
+    bool zonesInUse[numZones] {};
+    bool multiZone = false, hasLfe = false;
+    vtx::Delay lfePass[maxCh];
+    juce::AudioBuffer<float> lfeAside;
 
     std::unique_ptr<juce::dsp::Oversampling<float>> os[maxStages];
     double maxLatency = 0.0;   // host samples, oversampling plus the ADAA sample
     int osLatency = 0, guardLength = 0, totalLatency = 0;
     vtx::LookaheadEnvelope guardEnv;
-    vtx::Delay guardDelay[2];
+    vtx::LookaheadEnvelope zoneGuardEnv[numZones];   // Immersive: Lock per zone
+    vtx::Delay guardDelay[maxCh];
     int curStages = -1;
     bool configured = false;
 
@@ -170,13 +196,16 @@ private:
     // Transient detector (host rate): per-sample ceiling multipliers and attack weights.
     std::vector<float> ceilMul, attackW;
     float envFast = 0, envSlow = 0, weight = 0;
+    // Immersive: one detector per zone, blended with the overall one by Zone Link.
+    std::vector<float> zoneCeilMul[numZones], zoneAttackW[numZones];
+    float zEnvFast[numZones] {}, zEnvSlow[numZones] {}, zWeight[numZones] {};
 
-    Lr4 split[2];
+    Lr4 split[maxCh];
     double splitHz = -1.0;
-    Adaa adaa[2];
-    Half refHalf[2];
-    Delay osPad[2];
-    float dcRes[2] {};
+    Adaa adaa[maxCh];
+    Half refHalf[maxCh];
+    Delay osPad[maxCh];
+    float dcRes[maxCh] {};
 
     // Meter state (at the oversampled rate)
     int histCounter = 0, histPeriod = 480;

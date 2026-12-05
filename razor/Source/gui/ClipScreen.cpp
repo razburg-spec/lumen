@@ -45,11 +45,19 @@ void ClipScreen::paint (juce::Graphics& g)
     auto r = b.reduced (10.0f, 8.0f);
     auto top = r.removeFromTop (r.getHeight() * 0.62f);
     r.removeFromTop (6.0f);
-    auto curveArea = top.removeFromRight (top.getHeight());
+    auto curveArea = top.removeFromRight (sideWidth > 0.0f ? sideWidth : top.getHeight());
     top.removeFromRight (10.0f);
     paintMap (g, top);
-    paintCurve (g, curveArea);
+    if (sideWidth <= 0.0f)
+        paintCurve (g, curveArea);
     paintReadouts (g, r);
+}
+
+juce::Rectangle<int> ClipScreen::sideArea() const
+{
+    auto r = getLocalBounds().toFloat().reduced (10.0f, 8.0f);
+    auto top = r.removeFromTop (r.getHeight() * 0.62f);
+    return top.removeFromRight (sideWidth > 0.0f ? sideWidth : top.getHeight()).toNearestInt();
 }
 
 void ClipScreen::paintMap (juce::Graphics& g, juce::Rectangle<float> w)

@@ -49,6 +49,7 @@ public:
 
     RazorEngine::Params currentParams() const;
     RazorEngine& getEngine() { return engine; }
+    rba::immersive::Layout busLayout() const { return rba::immersive::Layout::fromChannelSet (getChannelLayoutOfBus (false, 0)); }
     RazorEngine::Meters& meters() { return engine.meters; }
 
     juce::AudioProcessorValueTreeState apvts { *this, nullptr, "RazorState", createParameterLayout() };
@@ -73,7 +74,7 @@ private:
     std::atomic<float> *drive = nullptr, *ceiling = nullptr, *shape = nullptr, *warmth = nullptr, *split = nullptr, *transient = nullptr,
                        *body = nullptr, *speed = nullptr, *bands = nullptr, *crossover = nullptr, *lowBand = nullptr, *highBand = nullptr,
                        *stereo = nullptr, *mix = nullptr, *oversample = nullptr, *renderOs = nullptr, *lock = nullptr, *delta = nullptr,
-                       *levelMatch = nullptr;
+                       *levelMatch = nullptr, *zoneLink = nullptr, *processLfe = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (RazorProcessor)
 };

@@ -17,6 +17,7 @@ VertexProcessor::VertexProcessor()
     renderOs = raw (ParamID::renderOs);       phase = raw (ParamID::phase);
     delta = raw (ParamID::delta);             levelMatch = raw (ParamID::levelMatch);
     dither = raw (ParamID::dither);
+    zoneLink = raw (ParamID::zoneLink);       processLfe = raw (ParamID::processLfe);
 
     // Gain reduction shown in the host's own mixer (Pro Tools: the bar next to the channel meter).
     // Added after every other parameter and kept out of the saved state.
@@ -25,14 +26,14 @@ VertexProcessor::VertexProcessor()
 
 bool VertexProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
+    // Mono, stereo and every speaker layout from 5.0 to 9.1.6 (rba/Immersive.h), same in and out.
     const auto out = layouts.getMainOutputChannelSet();
-    if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono())
-        return false;
-    return layouts.getMainInputChannelSet() == out;
+    return rba::immersive::isSupported (out) && layouts.getMainInputChannelSet() == out;
 }
 
 void VertexProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    engine.setLayout (busLayout());
     engine.prepare (sampleRate, samplesPerBlock, getMainBusNumOutputChannels());
     const int latency = engine.latencyFor (currentParams());
     wantedLatency = latency;
@@ -71,6 +72,8 @@ VertexEngine::Params VertexProcessor::currentParams() const
     p.delta = delta->load() > 0.5f;
     p.levelMatch = levelMatch->load() > 0.5f;
     p.ditherBits = Choices::ditherBits (juce::roundToInt (dither->load()));
+    p.zoneLink = zoneLink->load() / 100.0f;
+    p.processLfe = processLfe->load() > 0.5f;
     return p;
 }
 

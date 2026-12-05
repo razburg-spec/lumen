@@ -25,6 +25,9 @@ namespace ParamID
     inline constexpr auto levelMatch  = "levelMatch";  // undo the Input gain for listening
     inline constexpr auto dither      = "dither";      // Off / 24 / 20 / 16 bit
     inline constexpr auto target      = "target";      // loudness target for the meter and the assistant
+    // Immersive (multichannel buses only; no effect on mono / stereo):
+    inline constexpr auto zoneLink    = "zoneLink";    // % : 100 = one gain for every zone, 0 = zones on their own
+    inline constexpr auto processLfe  = "processLfe";  // LFE limited too (off: passes untouched)
 }
 
 namespace Choices
@@ -43,7 +46,9 @@ namespace Choices
         static const std::vector<Target> t {
             { "Streaming -14", -14.0f, -1.0f }, { "Apple Music -16", -16.0f, -1.0f }, { "Podcast -16", -16.0f, -1.0f },
             { "Loud Master -9", -9.0f, -0.5f }, { "Club -7", -7.0f, -0.3f }, { "Broadcast EBU -23", -23.0f, -1.0f },
-            { "Broadcast US -24", -24.0f, -2.0f } };
+            { "Broadcast US -24", -24.0f, -2.0f },
+            // Appended (never insert above: sessions store the index).
+            { "Immersive -18", -18.0f, -1.0f } };
         return t;
     }
     inline juce::StringArray targetNames()

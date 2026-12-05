@@ -56,5 +56,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     layout.add (std::make_unique<APB> (juce::ParameterID { levelMatch, 1 }, "Level Match", false));
     layout.add (std::make_unique<APC> (juce::ParameterID { dither, 1 }, "Dither", Choices::dither(), 0));
     layout.add (std::make_unique<APC> (juce::ParameterID { target, 1 }, "Target", Choices::targetNames(), 0));
+    // Immersive. Added in 0.2.0 (sessions from before load with these defaults: fully linked, LFE untouched).
+    layout.add (std::make_unique<APF> (juce::ParameterID { zoneLink, 1 }, "Zone Link", Range (0.0f, 100.0f, 0.1f), 100.0f, unit ("%")));
+    layout.add (std::make_unique<APB> (juce::ParameterID { processLfe, 1 }, "Process LFE", false));
     return layout;
 }

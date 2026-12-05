@@ -504,6 +504,131 @@ int main()
         check (finite (sq) && truePeakDb (sq, 4800) <= -5.99, "mono square wave +24 dB drive: finite and under -6 dBTP", truePeakDb (sq, 4800));
     }
 
+    // 20. Immersive (7.1.4, 9.1.6): ceiling on every channel, LFE untouched, Zone Link, loudness weights.
+    {
+        using S = juce::AudioChannelSet;
+        namespace imm = rba::immersive;
+        const auto layout = imm::Layout::fromChannelSet (S::create7point1point4());
+        const int nch = layout.numChannels;
+        int lfeCh = -1, topCh = -1, frontCh = -1;
+        for (int c = 0; c < nch; ++c)
+        {
+            if (layout.zone[(size_t) c] == imm::lfe) lfeCh = c;
+            if (layout.zone[(size_t) c] == imm::top && topCh < 0) topCh = c;
+        }
+        frontCh = layout.left;
+        std::printf ("      (7.1.4 order:");
+        for (int c = 0; c < nch; ++c) std::printf (" %s", layout.names[(size_t) c].toRawUTF8());
+        std::printf (")\n");
+        check (nch == 12 && lfeCh >= 0 && topCh >= 0, "7.1.4 layout: 12 channels, LFE and tops found", nch);
+
+        // A master on all 12 channels (each its own decorrelated copy), a loud LFE too.
+        auto makeMaster = [&] (double seconds)
+        {
+            auto st = music (seconds);
+            juce::AudioBuffer<float> b (nch, st.getNumSamples());
+            for (int c = 0; c < nch; ++c)
+            {
+                const float g = c == lfeCh ? 1.3f : (layout.zone[(size_t) c] == imm::top ? 0.6f : 1.0f);
+                for (int i = 0; i < st.getNumSamples(); ++i)
+                    b.setSample (c, i, g * st.getSample (c % 2, (i + 37 * c) % st.getNumSamples()));
+            }
+            return b;
+        };
+
+        VertexEngine e; e.setLayout (layout); e.prepare (fs, block, nch);
+        auto p = limiting (9.0f, -1.0f);
+        const auto in = makeMaster (6.0);
+        auto out = in;
+        run (e, out, p);
+        const int lat = e.latencyFor (p);
+        double worst = -200.0;
+        for (int c = 0; c < nch; ++c)
+        {
+            if (c == lfeCh) continue;
+            juce::AudioBuffer<float> one (1, out.getNumSamples());
+            one.copyFrom (0, 0, out, c, 0, out.getNumSamples());
+            worst = std::max (worst, truePeakDb (one, 4800));
+        }
+        check (worst <= -0.995, "7.1.4 +9 dB: every channel under -1 dBTP", worst);
+        float lfeDiff = 0.0f;
+        for (int i = lat; i < out.getNumSamples(); ++i)
+            lfeDiff = std::max (lfeDiff, std::abs (out.getSample (lfeCh, i) - in.getSample (lfeCh, i - lat)));
+        check (lfeDiff == 0.0f, "7.1.4: LFE passes bit-exact, delayed by the latency", lfeDiff);
+
+        // Process LFE: the LFE obeys the ceiling too.
+        {
+            VertexEngine f; f.setLayout (layout); f.prepare (fs, block, nch);
+            auto q = p; q.processLfe = true;
+            auto o = in;
+            run (f, o, q);
+            juce::AudioBuffer<float> one (1, o.getNumSamples());
+            one.copyFrom (0, 0, o, lfeCh, 0, o.getNumSamples());
+            check (truePeakDb (one, 4800) <= -0.995, "Process LFE: LFE under -1 dBTP as well", truePeakDb (one, 4800));
+        }
+
+        // Zone Link: a burst only in the tops. 100% = the front ducks with them; 0% = the front is untouched.
+        auto burstTest = [&] (float link)
+        {
+            juce::AudioBuffer<float> b (nch, (int) (3.0 * fs));
+            for (int c = 0; c < nch; ++c)
+                for (int i = 0; i < b.getNumSamples(); ++i)
+                {
+                    const float t = (float) i / (float) fs;
+                    const float tone = 0.25f * (float) std::sin (twoPi * (220.0 + 10 * c) * i / fs);
+                    const bool burst = layout.zone[(size_t) c] == imm::top && t > 1.0f && t < 2.0f;
+                    b.setSample (c, i, c == lfeCh ? 0.0f : (burst ? 8.0f * tone : tone));
+                }
+            VertexEngine g; g.setLayout (layout); g.prepare (fs, block, nch);
+            auto q = limiting (0.0f, -1.0f); q.zoneLink = link;
+            auto o = b;
+            run (g, o, q);
+            const int l = g.latencyFor (q);
+            const int a = (int) (1.3 * fs), z = (int) (1.8 * fs);
+            return rmsDb (o, a + l, z + l, frontCh) - rmsDb (b, a, z, frontCh);
+        };
+        const double linked = burstTest (1.0f), free = burstTest (0.0f), half = burstTest (0.5f);
+        check (linked < -5.0, "Zone Link 100%: front ducks with a loud top layer (dB)", linked);
+        check (std::abs (free) < 0.05, "Zone Link 0%: front untouched by the tops (dB)", free);
+        check (std::abs (half - 0.5 * linked) < 0.5, "Zone Link 50%: in between (dB)", half);
+
+        // BS.1770 weights: the same tone in Ls is 1.5 dB louder than in L; LFE does not count.
+        auto lufsOf = [&] (int channel)
+        {
+            const auto l51 = imm::Layout::fromChannelSet (S::create5point1());
+            vtx::LoudnessMeter m; m.prepare (fs, 6); m.setWeights (l51.weight.data(), 6);
+            juce::AudioBuffer<float> b (6, (int) (5.0 * fs));
+            b.clear();
+            for (int i = 0; i < b.getNumSamples(); ++i) b.setSample (channel, i, 0.1f * (float) std::sin (twoPi * 997.0 * i / fs));
+            m.process (b.getArrayOfReadPointers(), 6, b.getNumSamples());
+            return m.integrated();
+        };
+        const auto l51 = imm::Layout::fromChannelSet (S::create5point1());
+        int ls = -1;
+        for (int c = 0; c < 6; ++c) if (l51.names[(size_t) c] == "Ls") ls = c;
+        const float dL = lufsOf (ls) - lufsOf (0);
+        check (std::abs (dL - 1.49f) < 0.05f, "BS.1770 weights: surround counts +1.5 dB", dL);
+        check (lufsOf (3) < -99.0f, "BS.1770 weights: LFE not measured", lufsOf (3));
+
+        // 9.1.6 (16 channels) at 4x: finite, under the ceiling, and how much CPU it takes.
+        {
+            const auto big = imm::Layout::fromChannelSet (S::create9point1point6());
+            VertexEngine g; g.setLayout (big); g.prepare (fs, block, big.numChannels);
+            auto st = music (10.0);
+            juce::AudioBuffer<float> b (big.numChannels, st.getNumSamples());
+            for (int c = 0; c < big.numChannels; ++c) b.copyFrom (c, 0, st, c % 2, 0, st.getNumSamples());
+            auto q = limiting (9.0f, -1.0f); q.mode = VertexEngine::Mode::ember; q.bassProtect = 0.5f; q.zoneLink = 0.5f;
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            run (g, b, q);
+            const double secs = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
+            int bigLfe = -1;
+            for (int c = 0; c < big.numChannels; ++c) if (big.zone[(size_t) c] == imm::lfe) bigLfe = c;
+            b.clear (bigLfe, 0, b.getNumSamples());   // the LFE passes untouched (checked above)
+            check (finite (b) && truePeakDb (b, 4800) <= -0.995, "9.1.6 Ember + Bass Protect: finite, under -1 dBTP", truePeakDb (b, 4800));
+            check (secs < 10.0, "9.1.6 at 4x runs faster than real time (CPU % of one core)", 100.0 * secs / 10.0);
+        }
+    }
+
     std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures, failures == 1 ? "" : "s");
     return failures == 0 ? 0 : 1;
 }

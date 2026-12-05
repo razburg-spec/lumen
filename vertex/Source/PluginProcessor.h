@@ -49,6 +49,8 @@ public:
 
     VertexEngine::Params currentParams() const;
     VertexEngine& getEngine() { return engine; }
+    // The speaker layout of the main bus (mono, stereo or 5.0 .. 9.1.6).
+    rba::immersive::Layout busLayout() const { return rba::immersive::Layout::fromChannelSet (getChannelLayoutOfBus (false, 0)); }
     VertexEngine::Meters& meters() { return engine.meters; }
 
     juce::AudioProcessorValueTreeState apvts { *this, nullptr, "VertexState", createParameterLayout() };
@@ -73,7 +75,8 @@ private:
     std::atomic<float> *mode = nullptr, *input = nullptr, *ceiling = nullptr, *truePeak = nullptr, *release = nullptr,
                        *autoRelease = nullptr, *lookahead = nullptr, *soft = nullptr, *bassProtect = nullptr, *bassFreq = nullptr,
                        *warmth = nullptr, *width = nullptr, *monoBass = nullptr, *oversample = nullptr, *renderOs = nullptr,
-                       *phase = nullptr, *delta = nullptr, *levelMatch = nullptr, *dither = nullptr;
+                       *phase = nullptr, *delta = nullptr, *levelMatch = nullptr, *dither = nullptr,
+                       *zoneLink = nullptr, *processLfe = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (VertexProcessor)
 };

@@ -13,13 +13,19 @@ VertexCompact::VertexCompact (VertexProcessor& p)
       release     (p.apvts, ParamID::release,     "Release",   ChromeKnob::Size::small),
       lookahead   (p.apvts, ParamID::lookahead,   "Lookahead", ChromeKnob::Size::small),
       bassProtect (p.apvts, ParamID::bassProtect, "Bass Prot.", ChromeKnob::Size::small),
-      width       (p.apvts, ParamID::width,       "Width",     ChromeKnob::Size::small)
+      width       (p.apvts, ParamID::width,       "Width",     ChromeKnob::Size::small),
+      zoneLink    (p.apvts, ParamID::zoneLink,    "Zone Link", ChromeKnob::Size::small)
 {
     for (auto* k : { &mode, &input, &ceiling, &release, &lookahead, &bassProtect, &width })
     {
         k->setCompact (true);
         addAndMakeVisible (k);
     }
+    zoneLink.setCompact (true);
+    addChildComponent (zoneLink);
+    const bool imm = p.busLayout().isImmersive();
+    width.setVisible (! imm);
+    zoneLink.setVisible (imm);
     addAndMakeVisible (grMeter);
     addAndMakeVisible (inMeter);
     addAndMakeVisible (outMeter);
@@ -80,6 +86,7 @@ void VertexCompact::resized()
     const int w = row.getWidth() / 7;
     for (auto* k : { &mode, &input, &ceiling, &release, &lookahead, &bassProtect, &width })
         k->setBounds (row.removeFromLeft (w).withHeight (knobSection.getHeight() + 2));
+    zoneLink.setBounds (width.getBounds());
 
     auto mr = meterSection.reduced (8, 4);
     inMeter.setBounds (mr.removeFromLeft (40));

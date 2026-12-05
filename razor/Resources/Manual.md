@@ -43,6 +43,16 @@ Press On to split the signal into a low and a high band and clip each against it
 
 The line at the bottom shows the oversampling in use and the latency Shear reports to the host.
 
+## Immersive (speaker layouts)
+
+Put it on a track or bus with a speaker layout from 5.0 up to 9.1.6 (5.1, 7.1, 7.1.2, 7.1.4, 7.1.6, 9.1.6 and the rest; in Pro Tools Studio up to 7.1.6, 9.1.6 needs Pro Tools Ultimate). On mono and stereo tracks nothing changes. On a speaker layout:
+
+- Zone Link (in Quality, where Stereo was): the channels are grouped into zones: front, surrounds, tops. At 100% the clipper and Lock work on all the speakers together, so the image never shifts. Lower values let each zone clip more on its own, and 0% treats each zone fully independently. Every channel always stays under the ceiling.
+- LFE: off (the default), the LFE channel passes untouched, bit for bit, only delayed by the latency. On, the LFE is clipped too, as its own zone.
+- The Clip Map shows a bar for every speaker where the curve was, and the needle's readout shows the clip depth of each zone (F, S, T).
+
+The Stereo (L/R or M/S) choice applies to stereo only.
+
 ## Meters
 
 - Clip Depth (the VU): how far the peaks are being brought down right now. The readout says whether the clipping is clean, adds colour, or is audible.

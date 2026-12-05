@@ -12,6 +12,9 @@ public:
 
     void paint (juce::Graphics&) override;
     void refresh();
+    // Immersive: give the curve's corner (widened to sideWidth) to the per-channel bars laid over it.
+    void setSideWidth (float w) { sideWidth = w; repaint(); }
+    juce::Rectangle<int> sideArea() const;
 
 private:
     void paintMap (juce::Graphics&, juce::Rectangle<float>);
@@ -23,4 +26,5 @@ private:
     float clipHold = 0.0f;
     int clipHoldFrames = 0;
     float audShown = -120.0f;
+    float sideWidth = 0.0f;
 };

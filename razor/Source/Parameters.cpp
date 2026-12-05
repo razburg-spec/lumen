@@ -58,5 +58,9 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
     layout.add (std::make_unique<APB> (juce::ParameterID { lock, 1 }, "Ceiling Lock", true));
     layout.add (std::make_unique<APB> (juce::ParameterID { delta, 1 }, "Delta", false));
     layout.add (std::make_unique<APB> (juce::ParameterID { levelMatch, 1 }, "Level Match", false));
+    // Immersive (speaker layouts 5.0 .. 9.1.6). Appended last; stereo and mono ignore them.
+    layout.add (std::make_unique<APF> (juce::ParameterID { zoneLink, 1 }, "Zone Link", Range (0.0f, 100.0f, 0.1f), 100.0f,
+                                       unit ("%").withStringFromValueFunction (percent)));
+    layout.add (std::make_unique<APB> (juce::ParameterID { processLfe, 1 }, "Process LFE", false));
     return layout;
 }

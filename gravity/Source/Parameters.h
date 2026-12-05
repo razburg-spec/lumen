@@ -21,10 +21,14 @@ namespace ParamID
     inline constexpr auto mix         = "mix";         // %
     inline constexpr auto makeup      = "makeup";      // dB
     inline constexpr auto autoGain    = "autoGain";    // level-matched listening
+    inline constexpr auto zoneLink    = "zoneLink";    // Immersive: % how tightly the speaker zones compress together
+    inline constexpr auto processLfe  = "processLfe";  // Immersive: compress the LFE too (off = untouched)
+    inline constexpr auto linkGroup   = "linkGroup";   // Off / 1..4: compress together with other Gravity instances
 }
 
 namespace Choices
 {
+    inline const juce::StringArray& linkGroups() { static const juce::StringArray g { "Off", "1", "2", "3", "4" }; return g; }
     inline const juce::StringArray& ratios()
     {
         static const juce::StringArray r { "1:1", "1.5:1", "2:1", "3:1", "4:1", "6:1", "10:1", "20:1" };

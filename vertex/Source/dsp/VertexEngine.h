@@ -2,6 +2,7 @@
 #include <juce_dsp/juce_dsp.h>
 #include "Envelope.h"
 #include "Loudness.h"
+#include <rba/Immersive.h>
 
 // The whole Vertex signal path. Self-contained (no plug-in or parameter classes), so the plug-in,
 // the offline render test and later the Pro Partner Rack all run the same code.
@@ -19,6 +20,12 @@
 // downsampler measures true peak per ITU-R BS.1770-4 (4x interpolation) and catches whatever the
 // reconstruction filters add, so the output never exceeds the ceiling on a BS.1770 meter.
 //
+// Immersive (5.0 .. 9.1.6): every channel belongs to a zone (Front, Surround, Top, LFE, see
+// rba/Immersive.h). The limiter and the true-peak guard work out a reduction per zone and Zone Link
+// pulls them together (100% = one gain for all, the image never moves). LFE is passed through
+// untouched (only delayed by the latency) unless Process LFE is on; then it is its own zone. Width
+// and Mono Bass are stereo-only. Mono and stereo run exactly the same code path as before.
+//
 // The latency is fixed for a given look-ahead and phase mode: every oversampling factor is padded to
 // the slowest one, so switching between real-time and offline rendering never shifts the audio.
 class VertexEngine
@@ -26,6 +33,8 @@ class VertexEngine
 public:
     enum class Mode { glass = 0, ember };
     static constexpr int maxStages = 5;   // 2^5 = 32x
+    static constexpr int maxCh = rba::immersive::maxChannels;
+    static constexpr int numZones = rba::immersive::numZones;
 
     struct Params
     {
@@ -49,6 +58,8 @@ public:
         bool delta = false;
         bool levelMatch = false;
         int ditherBits = 0;           // 0 = off, else 24 / 20 / 16
+        float zoneLink = 1.0f;        // Immersive: 1 = one gain for every zone, 0 = zones independent
+        bool processLfe = false;      // Immersive: false = LFE passes untouched
     };
 
     struct Meters
@@ -59,6 +70,8 @@ public:
         std::atomic<float> guardReductionDb { 0.0f };                 // true-peak guard after the downsampler
         std::atomic<float> truePeakMaxDb { -100.0f };                 // output, since the last meter reset
         std::atomic<float> correlation { 1.0f };
+        std::array<std::atomic<float>, numZones> zoneReductionDb {};  // Immersive: limiter + guard per zone (dB)
+        std::array<std::atomic<float>, maxCh> channelPeak {};        // output peak per channel, max since last read
         std::atomic<int> oversamplingInUse { 4 };
         std::atomic<bool> resetRequested { false };
 
@@ -86,6 +99,11 @@ public:
     };
     // Starting point for a loudness target, from what the assistant heard.
     static Suggestion suggest (float targetLufs, float targetCeilingDb, float inputLufs, float peakDb, float lowRatio, float lraLu);
+
+    // Speaker layout (call before prepare; mono/stereo need nothing). A layout whose channel count
+    // differs from prepare's is ignored and every channel counts as Front.
+    void setLayout (const rba::immersive::Layout& l) { layout = l; }
+    const rba::immersive::Layout& getLayout() const { return active; }
 
     void prepare (double sampleRate, int maxBlockSize, int numChannels);
     void reset();
@@ -134,8 +152,18 @@ private:
     void runAssistant (const juce::AudioBuffer<float>& raw, int n);
     juce::dsp::Oversampling<float>* oversampler (bool linear, int stages) const;
 
+    bool limited (int c, const Params& p) const { return zoneOf[c] != rba::immersive::lfe || p.processLfe; }
+    void passLfe (juce::AudioBuffer<float>&, int n, const Params&, bool restore);
+
     double fs = 48000.0;
     int channels = 2, maxBlock = 512;
+    rba::immersive::Layout layout, active;
+    std::array<int, maxCh> zoneOf {};
+    bool zonesInUse[numZones] {};
+    bool multiZone = false, hasLfe = false;
+    vtx::Delay lfePass[maxCh];          // untouched LFE, delayed by the latency
+    int lfePassLatency = -1;
+    float zoneLimiterDb[numZones] {};   // this block, before the guard
 
     std::unique_ptr<juce::dsp::Oversampling<float>> osLinear[maxStages], osMinimum[maxStages];
     int maxLatencyLinear = 0, maxLatencyMinimum = 0;
@@ -148,24 +176,24 @@ private:
     juce::AudioBuffer<float> raw;
     juce::SmoothedValue<float> inputGain, widthGain, outGain;
     float prevWarmth = 0.0f, prevBass = 0.0f, prevCeiling = 1.0f, prevKnee = 0.0f;   // ramped per block
-    Svf monoSplit[2], bassSplit[2], widthSplit;
+    Svf monoSplit[2], bassSplit[maxCh], widthSplit;
     float widthHz = -1.0f, powMid = 0, powSide = 0, powSideHigh = 0, widthComp = 1.0f;
     float monoHz = -1.0f, bassHz = -1.0f;
     // Bass Protect: low-band hit detector
     float lowFast = 0, lowSlow = 0, lowHit = 0;
     float lowFastDecay = 0.99f, lowSlowAttack = 0.001f, lowSlowRelease = 0.0001f, lowHitUp = 0.01f, lowHitDown = 0.001f;
 
-    vtx::LookaheadEnvelope mainEnv, bassEnv, guardEnv;
-    vtx::Delay lowDelay[2], fullDelay[2], osPad[2], guardDelay[2];
-    vtx::BoxLowpass3 boxSplit[2];          // linear-phase Bass Protect split
-    vtx::Delay splitInDelay[2], splitLowDelay[2];
+    vtx::LookaheadEnvelope mainEnv[numZones], bassEnv, guardEnv[numZones];
+    vtx::Delay lowDelay[maxCh], fullDelay[maxCh], osPad[maxCh], guardDelay[maxCh];
+    vtx::BoxLowpass3 boxSplit[maxCh];      // linear-phase Bass Protect split
+    vtx::Delay splitInDelay[maxCh], splitLowDelay[maxCh];
     int splitDelayBase = 0;                // latency the linear-phase split adds (host samples)
-    vtx::TruePeakDetector guardTp[2], meterTp[2];
-    float dcIn[2] {}, dcOut[2] {};
+    vtx::TruePeakDetector guardTp[maxCh], meterTp[maxCh];
+    float dcIn[maxCh] {}, dcOut[maxCh] {};
 
     // Dither (TPDF with first-order error feedback)
     juce::Random rng { 0x5eed };
-    float ditherError[2] {};
+    float ditherError[maxCh] {};
 
     // Meter state
     float corrLR = 0, corrLL = 0, corrRR = 0;

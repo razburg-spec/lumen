@@ -25,6 +25,19 @@ namespace
         if (pct < 80.0f) return "Round: starts bending early. Thicker, softer, tape-like.";
         return "Saturate: bends from far below the ceiling. Warm drive more than a clip.";
     }
+
+    rba::ChannelMeterStrip::Style rackMeterStyle()
+    {
+        rba::ChannelMeterStrip::Style s;
+        s.recess = juce::Colour (0xff09090a);
+        s.label = Theme::scale;
+        s.dimLabel = Theme::scale.withAlpha (0.45f);
+        s.title = Theme::legend;
+        s.low = Theme::ledGreen; s.mid = Theme::ledYellow; s.high = Theme::ledRed;
+        s.labelFont = Theme::caps (8.0f, 0.06f);
+        s.titleFont = Theme::font (10.5f);
+        return s;
+    }
 }
 
 //==============================================================================
@@ -53,6 +66,10 @@ RazorView::RazorView (RazorProcessor& p)
       splitWatch (*p.apvts.getParameter (ParamID::split), [this] (float) { updateSections(); }),
       bandsWatch (*p.apvts.getParameter (ParamID::bands), [this] (float) { updateSections(); }),
       shapeWatch (*p.apvts.getParameter (ParamID::shape), [this] (float) { repaint (modeSection); }),
+      zoneLink   (p.apvts, ParamID::zoneLink,   "Zone Link",  ChromeKnob::Size::small),
+      processLfeAttachment (p.apvts, ParamID::processLfe, processLfe),
+      lfeWatch   (*p.apvts.getParameter (ParamID::processLfe), [this] (float) { updateImmersive(); }),
+      channelMeters (rackMeterStyle()),
       presets (p.apvts, p.history),
       licence (*p.licence),
       licenceBadge (*p.licence, activationStyle())
@@ -71,6 +88,7 @@ RazorView::RazorView (RazorProcessor& p)
     oversample.setScaleLabels ({ "1x", "2x", "4x", "8x", "16x" });
     renderOs.setScaleLabels ({ "=", "8x", "16x", "32x" });
     stereo.setScaleLabels ({ "L/R", "M/S" });
+    zoneLink.setScaleLabels ({ "0", "50", "100" });
 
     for (auto* c : std::initializer_list<juce::Component*> { &shape, &warmth, &clipMeter, &inMeter, &outMeter, &screen,
                                                              &drive, &ceiling, &mix, &transient, &body, &speed, &crossover, &lowBand, &highBand,
@@ -96,6 +114,14 @@ RazorView::RazorView (RazorProcessor& p)
     levelMatch.setTooltip ("Level Match: takes the Drive back out, so you judge the clipping and not just louder");
     lock.setTooltip ("Lock: holds the ceiling exactly after the oversampling filters, with a 0.5 ms look-ahead (no extra clipping)");
     delta.setTooltip ("Delta: listen only to what the clipper takes away");
+
+    for (auto* c : std::initializer_list<juce::Component*> { &zoneLink, &processLfe, &channelMeters })
+        addChildComponent (c);
+    zoneLink.slider.setTooltip ("Zone Link: how tightly the speaker zones (front, surrounds, tops) clip together.\n"
+                                "100%: one detector and one Lock for all channels, so the image never shifts. "
+                                "0%: each zone clips on its own");
+    processLfe.setTooltip ("Process LFE: clip the LFE channel too (as its own zone). Off: the LFE passes untouched");
+    updateImmersive();
 
     splitWatch.sendInitialUpdate();
     bandsWatch.sendInitialUpdate();
@@ -137,6 +163,28 @@ void RazorView::updateSections()
         k->setDimmed (! tb, "(Off)");
     for (auto* k : { &crossover, &lowBand, &highBand })
         k->setDimmed (! bd, "(Off)");
+    repaint();
+}
+
+void RazorView::updateImmersive()
+{
+    const auto l = processor.busLayout();
+    const bool imm = l.isImmersive();
+    const bool lfeProcessed = rba::currentValue (processor.apvts, ParamID::processLfe) > 0.5f;
+    if (imm != immersive || l.numChannels != shownLayout.numChannels || l.description != shownLayout.description)
+    {
+        immersive = imm;
+        shownLayout = l;
+        channelMeters.setLayout (l);
+        stereo.setVisible (! imm);
+        zoneLink.setVisible (imm);
+        processLfe.setVisible (imm && l.hasLfe());
+        channelMeters.setVisible (imm);
+        resized();
+    }
+    for (int c = 0; c < l.numChannels; ++c)
+        channelMeters.setDimmed (c, l.zone[(size_t) c] == rba::immersive::lfe && ! lfeProcessed);
+    channelMeters.setTitle (l.description);
     repaint();
 }
 
@@ -189,7 +237,30 @@ void RazorView::poll()
     outMeter.setLevel (m.outputPeak.exchange (0.0f));
     clipMeter.setValue (m.clipDb.load());
     const float aud = m.audibilityDb.load();
-    clipMeter.setReadout (m.clipDb.load() > 0.05f ? (aud < -40.0f ? "clean" : aud < -26.0f ? "colour" : "audible") : juce::String());
+    const juce::String character = m.clipDb.load() > 0.05f ? (aud < -40.0f ? "clean" : aud < -26.0f ? "colour" : "audible") : juce::String();
+    if (immersive)
+    {
+        // Clip depth per zone under the needle (front, surrounds, tops, LFE when clipped).
+        juce::StringArray parts;
+        const char* names[] = { "F", "S", "T", "LFE" };
+        const bool lfeOn = rba::currentValue (processor.apvts, ParamID::processLfe) > 0.5f;
+        for (int z = 0; z < rba::immersive::numZones; ++z)
+            if (shownLayout.hasZone (z) && (z != rba::immersive::lfe || lfeOn))
+            {
+                auto& shown = zoneShown[(size_t) z];
+                shown = juce::jmax (m.zoneClipDb[(size_t) z].exchange (0.0f), shown - 0.25f);   // ~7.5 dB/s fall at 30 Hz
+                parts.add (juce::String (names[z]) + " " + juce::String (shown, 1));
+            }
+        clipMeter.setReadout (parts.joinIntoString ("  "));
+        float peaks[rba::immersive::maxChannels];
+        for (int c = 0; c < shownLayout.numChannels; ++c)
+            peaks[c] = m.channelPeak[(size_t) c].exchange (0.0f);
+        channelMeters.setLevels (peaks, shownLayout.numChannels);
+    }
+    else
+        clipMeter.setReadout (character);
+    if (processor.getTotalNumOutputChannels() != shownLayout.numChannels)
+        updateImmersive();   // the host changed the track's format
     screen.refresh();
 }
 
@@ -318,6 +389,9 @@ void RazorView::resized()
         clipMeter.setBounds (m.reduced (12, 0).withSizeKeepingCentre (juce::jmin (m.getWidth() - 24, 320), m.getHeight()));
     }
     screen.setBounds (screenSection.reduced (14, 0).withTrimmedTop (32).withTrimmedBottom (14));
+    // Immersive: the per-channel bars sit in the Clip Map where the transfer curve was.
+    screen.setSideWidth (immersive ? 196.0f : 0.0f);
+    channelMeters.setBounds (screen.sideArea() + screen.getPosition());
 
     // Bottom row: clipper | transient / body | bands | quality.
     auto bottom = plate;
@@ -345,6 +419,7 @@ void RazorView::resized()
         oversample.setBounds (row.removeFromLeft (w));
         renderOs.setBounds (row.removeFromLeft (w));
         stereo.setBounds (row);
+        zoneLink.setBounds (row);
     }
 
     const int buttonY = clipSection.getY() + 34 + 136 - 8;
@@ -357,6 +432,7 @@ void RazorView::resized()
     under (delta, mix);
     under (split, body);
     under (bands, lowBand);
+    under (processLfe, zoneLink);
     repaint();
 }
 

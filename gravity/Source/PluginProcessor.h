@@ -48,6 +48,7 @@ public:
 
     GravityEngine::Params currentParams() const;
     GravityEngine::Meters& meters() { return engine.meters; }
+    rba::immersive::Layout busLayout() const { return rba::immersive::Layout::fromChannelSet (getChannelLayoutOfBus (false, 0)); }
     double getHostBpm() const { return hostBpm.load(); }
     bool hasExternalKeyBus() const;
 
@@ -71,7 +72,8 @@ private:
 
     std::atomic<float> *mode = nullptr, *topology = nullptr, *threshold = nullptr, *ratio = nullptr, *attack = nullptr,
                        *release = nullptr, *releaseMode = nullptr, *syncNote = nullptr, *detector = nullptr, *scHpf = nullptr,
-                       *extKey = nullptr, *color = nullptr, *oversample = nullptr, *mix = nullptr, *makeup = nullptr, *autoGain = nullptr;
+                       *extKey = nullptr, *color = nullptr, *oversample = nullptr, *mix = nullptr, *makeup = nullptr, *autoGain = nullptr,
+                       *zoneLink = nullptr, *processLfe = nullptr, *linkGroup = nullptr;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (GravityProcessor)
 };

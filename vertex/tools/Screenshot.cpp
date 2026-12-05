@@ -54,7 +54,23 @@ int main (int argc, char** argv)
     set (*proc, ParamID::monoBass, 110.0f);
 
     const double sr = 48000.0;
-    proc->setPlayConfigDetails (2, 2, sr, 512);
+    // VERTEX_BUS=7.1.4 (or 5.1, 9.1.6, ...): render the Immersive face on that speaker layout.
+    int numCh = 2;
+    juce::String suffixBus;
+    if (auto* bus = std::getenv ("VERTEX_BUS"))
+    {
+        for (auto& set : rba::immersive::supportedSets())
+            if (rba::immersive::Layout::describe (set) == juce::String (bus))
+            {
+                juce::AudioProcessor::BusesLayout l;
+                l.inputBuses.add (set);
+                l.outputBuses.add (set);
+                proc->setBusesLayout (l);
+                numCh = set.size();
+                suffixBus = "-" + juce::String (bus);
+            }
+    }
+    proc->setPlayConfigDetails (numCh, numCh, sr, 512);
     proc->prepareToPlay (sr, 512);
     std::unique_ptr<juce::AudioProcessorEditor> editor (proc->createEditor());
     editor->setSize (VertexView::designWidth, VertexView::designHeight);
@@ -62,7 +78,7 @@ int main (int argc, char** argv)
     // Drum-like programme so the meters show realistic movement.
     std::mt19937 rng (5);
     std::normal_distribution<float> noise (0.0f, 1.0f);
-    juce::AudioBuffer<float> buf (2, 512);
+    juce::AudioBuffer<float> buf (numCh, 512);
     juce::MidiBuffer midi;
     long long n = 0;
     const int beat = (int) (sr * 0.5);
@@ -80,6 +96,8 @@ int main (int argc, char** argv)
             const float bed = 0.05f * noise (rng);
             buf.setSample (0, i, kick + bass + chord + bed);
             buf.setSample (1, i, kick + bass + chord * 0.9f + bed * 0.92f);
+            for (int c = 2; c < numCh; ++c)   // the other speakers: quieter, each a little different
+                buf.setSample (c, i, (0.35f + 0.04f * (float) (c % 5)) * (chord + bed) + (c == 3 ? kick + bass : 0.0f) * 0.8f);
         }
         proc->processBlock (buf, midi);
         if (blk % 6 == 0)
@@ -104,7 +122,7 @@ int main (int argc, char** argv)
     {
         auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);
         const auto suffix = juce::String (keepActivation ? "-activate" : "") + (scale > 1.5f ? "-2x" : "");
-        auto file = outDir.getChildFile ("vertex-" + juce::String (mode) + "-skin" + juce::String (skin) + suffix + ".png");
+        auto file = outDir.getChildFile ("vertex-" + juce::String (mode) + "-skin" + juce::String (skin) + suffixBus + suffix + ".png");
         file.deleteFile();
         juce::FileOutputStream out (file);
         juce::PNGImageFormat().writeImageToStream (image, out);

@@ -7,6 +7,7 @@
 #include "gui/ClipScreen.h"
 #include <rba/UpdateBanner.h>
 #include <rba/ActivationPanel.h>
+#include <rba/ChannelMeters.h>
 
 // The whole interface, laid out at a fixed design size and scaled as a unit.
 // Styled as one rack unit (the Pro Partner Pack look), so it sits in the Pro Partner Rack unchanged.
@@ -31,6 +32,7 @@ private:
     void showActivation (bool show);
     void updateHistoryButtons();
     void updateSections();
+    void updateImmersive();
 
     RazorProcessor& processor;
 
@@ -45,6 +47,16 @@ private:
     LampButton levelMatch { "Level Match" }, lock { "Lock" }, delta { "Delta" }, split { "On" }, bands { "On" };
     APVTS::ButtonAttachment levelMatchAttachment, lockAttachment, deltaAttachment, splitAttachment, bandsAttachment;
     juce::ParameterAttachment splitWatch, bandsWatch, shapeWatch;
+
+    // Immersive (5.0 .. 9.1.6): Zone Link takes the Stereo knob's place, channel bars replace the In / Out ladders.
+    ChromeKnob zoneLink;
+    LampButton processLfe { "LFE" };
+    APVTS::ButtonAttachment processLfeAttachment;
+    juce::ParameterAttachment lfeWatch;
+    rba::ChannelMeterStrip channelMeters;
+    rba::immersive::Layout shownLayout;
+    bool immersive = false;
+    std::array<float, rba::immersive::numZones> zoneShown {};   // per-zone clip depth with a slow fall
 
     juce::Rectangle<int> rackArea, modeSection, meterSection, screenSection, clipSection, tbSection, bandSection, outSection;
 

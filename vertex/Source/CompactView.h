@@ -20,7 +20,7 @@ public:
 
 private:
     VertexProcessor& processor;
-    ChromeKnob mode, input, ceiling, release, lookahead, bassProtect, width;
+    ChromeKnob mode, input, ceiling, release, lookahead, bassProtect, width, zoneLink;   // Zone Link replaces Width on speaker layouts
     NeedleMeter grMeter { NeedleMeter::Scale::gainReduction, "GR" };
     LedLadder inMeter { "In" }, outMeter { "Out" };
     juce::Rectangle<int> rack, nameSection, knobSection, meterSection, controls;

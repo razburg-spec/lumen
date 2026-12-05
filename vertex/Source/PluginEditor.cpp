@@ -27,6 +27,19 @@ namespace
         return out;
     }
 
+    rba::ChannelMeterStrip::Style rackMeterStyle()
+    {
+        rba::ChannelMeterStrip::Style s;
+        s.recess = juce::Colour (0xff09090a);
+        s.label = Theme::scale;
+        s.dimLabel = Theme::scale.withAlpha (0.45f);
+        s.title = Theme::legend;
+        s.low = Theme::ledGreen; s.mid = Theme::ledYellow; s.high = Theme::ledRed;
+        s.labelFont = Theme::caps (8.0f, 0.06f);
+        s.titleFont = Theme::font (10.5f);
+        return s;
+    }
+
     juce::String dbText (float db) { return (db >= 0.0f ? "+" : juce::String::fromUTF8 ("\xe2\x88\x92")) + juce::String (std::abs (db), 1); }
 }
 
@@ -54,6 +67,10 @@ VertexView::VertexView (VertexProcessor& p)
       levelMatchAttachment  (p.apvts, ParamID::levelMatch, levelMatch),
       phaseAttachment (*p.apvts.getParameter (ParamID::phase), [this] (float) { updatePhaseLamp(); }),
       modeWatch       (*p.apvts.getParameter (ParamID::mode),  [this] (float) { updateModeControls(); }),
+      zoneLink    (p.apvts, ParamID::zoneLink,    "Zone Link"),
+      processLfeAttachment (p.apvts, ParamID::processLfe, processLfe),
+      lfeWatch        (*p.apvts.getParameter (ParamID::processLfe), [this] (float) { updateImmersive(); }),
+      channelMeters   (rackMeterStyle()),
       presets (p.apvts, p.history),
       licence (*p.licence),
       licenceBadge (*p.licence, activationStyle())
@@ -71,12 +88,20 @@ VertexView::VertexView (VertexProcessor& p)
     oversample.setScaleLabels ({ "1x", "2x", "4x", "8x", "16x" });
     renderOs.setScaleLabels ({ "=", "8x", "16x", "32x" });
     dither.setScaleLabels ({ "OFF", "24", "20", "16" });
+    zoneLink.setScaleLabels ({ "0", "50", "100" });
 
     for (auto* c : std::initializer_list<juce::Component*> { &modeSwitch, &warmth, &grMeter, &inMeter, &outMeter, &screen,
                                                              &input, &ceiling, &release, &lookahead, &bassProtect, &bassFreq, &width, &monoBass,
                                                              &oversample, &renderOs, &dither, &assist, &truePeak, &autoRelease, &soft,
                                                              &linearPhase, &delta, &levelMatch })
         addAndMakeVisible (c);
+    for (auto* c : std::initializer_list<juce::Component*> { &zoneLink, &processLfe, &channelMeters })
+        addChildComponent (c);
+    zoneLink.slider.setTooltip ("Zone Link: how tightly the speaker zones (front, surrounds, tops) limit together.\n"
+                                "100%: one gain for every channel, the image never moves (best for a master).\n"
+                                "0%: each zone on its own, so a loud top layer no longer ducks the front");
+    processLfe.setTooltip ("Process LFE: the LFE channel is limited to the ceiling too (as its own zone).\n"
+                           "Off: the LFE passes untouched, only delayed to stay in time");
 
     modeSwitch.setTooltip ("Glass: clean and transparent, nothing added.\nEmber: a valve limiter's warmth and glow, softer knee, slower breath.");
     warmth.slider.setTooltip ("How much valve colour Ember adds (Ember only)");
@@ -104,6 +129,7 @@ VertexView::VertexView (VertexProcessor& p)
     linearPhase.onClick = [this] { phaseAttachment.setValueAsCompleteGesture (linearPhase.getToggleState() ? 1.0f : 0.0f); };
     phaseAttachment.sendInitialUpdate();
     modeWatch.sendInitialUpdate();
+    updateImmersive();
 
     assist.setClickingTogglesState (false);
     assist.onClick = [this]
@@ -156,6 +182,29 @@ void VertexView::updateModeControls()
 {
     const bool ember = rba::currentValue (processor.apvts, ParamID::mode) > 0.5f;
     warmth.setDimmed (! ember, "(Ember only)");
+    repaint();
+}
+
+void VertexView::updateImmersive()
+{
+    const auto l = processor.busLayout();
+    const bool imm = l.isImmersive();
+    const bool lfeProcessed = rba::currentValue (processor.apvts, ParamID::processLfe) > 0.5f;
+    if (imm != immersive || l.numChannels != shownLayout.numChannels || l.description != shownLayout.description)
+    {
+        immersive = imm;
+        shownLayout = l;
+        channelMeters.setLayout (l);
+        width.setVisible (! imm);
+        monoBass.setVisible (! imm);
+        zoneLink.setVisible (imm);
+        processLfe.setVisible (imm && l.hasLfe());
+        channelMeters.setVisible (imm);
+        resized();
+    }
+    for (int c = 0; c < l.numChannels; ++c)
+        channelMeters.setDimmed (c, l.zone[(size_t) c] == rba::immersive::lfe && ! lfeProcessed);
+    channelMeters.setTitle (l.description);
     repaint();
 }
 
@@ -237,7 +286,27 @@ void VertexView::poll()
     outMeter.setLevel (m.outputPeak.exchange (0.0f));
     grMeter.setValue (m.gainReductionDb.load());
     const float bass = m.bassReductionDb.load();
-    grMeter.setReadout (bass > 0.05f ? "bass " + dbText (-bass) + " dB" : juce::String());
+    if (immersive)
+    {
+        // Gain reduction per zone under the needle (front, surrounds, tops, LFE when limited).
+        juce::StringArray parts;
+        const char* names[] = { "F", "S", "T", "LFE" };
+        const bool lfeOn = rba::currentValue (processor.apvts, ParamID::processLfe) > 0.5f;
+        for (int z = 0; z < rba::immersive::numZones; ++z)
+            if (shownLayout.hasZone (z) && (z != rba::immersive::lfe || lfeOn))
+                parts.add (juce::String (names[z]) + " " + dbText (-m.zoneReductionDb[(size_t) z].load()));
+        if (bass > 0.05f)
+            parts.add ("bass " + dbText (-bass));
+        grMeter.setReadout (parts.joinIntoString (juce::String::fromUTF8 ("  \xc2\xb7  ")));
+        float peaks[rba::immersive::maxChannels];
+        for (int c = 0; c < shownLayout.numChannels; ++c)
+            peaks[c] = m.channelPeak[(size_t) c].exchange (0.0f);
+        channelMeters.setLevels (peaks, shownLayout.numChannels);
+    }
+    else
+        grMeter.setReadout (bass > 0.05f ? "bass " + dbText (-bass) + " dB" : juce::String());
+    if (processor.getTotalNumOutputChannels() != shownLayout.numChannels)
+        updateImmersive();   // the host changed the track's format
 
     auto& a = processor.getEngine().assistant;
     if (a.state.load() == VertexEngine::Assistant::done)
@@ -285,7 +354,7 @@ void VertexView::paint (juce::Graphics& g)
     Rack::paintSectionTitle (g, screenSection.toFloat(), "Loudness");
     Rack::paintSectionTitle (g, limitSection.toFloat(), "Limiter");
     Rack::paintSectionTitle (g, bassSection.toFloat(), "Bass Protect");
-    Rack::paintSectionTitle (g, stereoSection.toFloat(), "Stereo");
+    Rack::paintSectionTitle (g, stereoSection.toFloat(), immersive ? "Immersive" : "Stereo");
     Rack::paintSectionTitle (g, outSection.toFloat(), "Quality");
 
     // Model name, screen-printed on the left like a unit's front panel.
@@ -398,6 +467,13 @@ void VertexView::resized()
     place (bassSection, { &bassProtect, &bassFreq });
     place (stereoSection, { &width, &monoBass });
     {
+        // Immersive: Zone Link where Width sits, the channel bars over the Mono Bass slot and beyond.
+        zoneLink.setBounds (width.getBounds());
+        auto bars = stereoSection.reduced (14, 0).withTrimmedTop (34).withTrimmedBottom (14);
+        bars.removeFromLeft (width.getRight() - stereoSection.getX() - 14 - 6);
+        channelMeters.setBounds (bars);
+    }
+    {
         auto row = outSection.reduced (8, 0).withTrimmedTop (36).withHeight (110);
         const int w = row.getWidth() / 3;
         oversample.setBounds (row.removeFromLeft (w));
@@ -415,6 +491,7 @@ void VertexView::resized()
     under (truePeak, ceiling, 70);
     under (autoRelease, release);
     under (soft, lookahead);
+    under (processLfe, zoneLink, 86);
     {
         const int w = outSection.getWidth() / 3;
         const int x0 = outSection.getX() + (outSection.getWidth() - 3 * w) / 2;

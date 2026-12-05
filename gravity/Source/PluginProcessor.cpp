@@ -24,6 +24,9 @@ GravityProcessor::GravityProcessor()
     mix         = apvts.getRawParameterValue (ParamID::mix);
     makeup      = apvts.getRawParameterValue (ParamID::makeup);
     autoGain    = apvts.getRawParameterValue (ParamID::autoGain);
+    zoneLink    = apvts.getRawParameterValue (ParamID::zoneLink);
+    processLfe  = apvts.getRawParameterValue (ParamID::processLfe);
+    linkGroup   = apvts.getRawParameterValue (ParamID::linkGroup);
 
     // Gain reduction shown in the host's own mixer (Pro Tools: the bar next to the channel meter).
     // Added after every other parameter and kept out of the saved state.
@@ -32,8 +35,9 @@ GravityProcessor::GravityProcessor()
 
 bool GravityProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
+    // Mono, stereo and every speaker layout from 5.0 to 9.1.6 (rba/Immersive.h), same in and out.
     const auto out = layouts.getMainOutputChannelSet();
-    if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono())
+    if (! rba::immersive::isSupported (out))
         return false;
     if (layouts.getMainInputChannelSet() != out)
         return false;
@@ -54,6 +58,7 @@ bool GravityProcessor::hasExternalKeyBus() const
 
 void GravityProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    engine.setLayout (busLayout());
     engine.prepare (sampleRate, samplesPerBlock, getMainBusNumOutputChannels());
     dryBuffer.setSize (juce::jmax (1, getMainBusNumOutputChannels()), samplesPerBlock);
     gapPeriod = juce::roundToInt (sampleRate * 40.0);
@@ -81,6 +86,9 @@ GravityEngine::Params GravityProcessor::currentParams() const
     p.mix = mix->load() / 100.0f;
     p.makeupDb = makeup->load();
     p.autoGain = autoGain->load() > 0.5f;
+    p.zoneLink = zoneLink->load() / 100.0f;
+    p.processLfe = processLfe->load() > 0.5f;
+    p.linkGroup = juce::jlimit (0, GainLink::numGroups, juce::roundToInt (linkGroup->load()));
     return p;
 }
 

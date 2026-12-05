@@ -39,6 +39,18 @@ Each mode is a different gain element, not just a different curve. It changes ho
 - Makeup: output gain.
 - AUTO GAIN: level-matched listening. The output follows the input level, so when you bypass or change settings you hear the compression itself and not just "louder". The amount it applies shows on the gain reduction meter.
 
+## Link
+
+- LINK (under Mix): click to step Off, 1, 2, 3, 4. All Gravity instances on the same number compress together, as if they sat on one bus: each one keeps its own settings, but whenever one of them compresses, the others are pulled down by at least as much. Use it for stems you master separately (drums, music, vocals), or for an immersive mix spread over several tracks (a bed and its height channels). The gain reduction readout shows how many other instances are in the group. Linking works between instances of the same format in the same session, with one buffer of delay between them; for sample-exact linking put the tracks on one bus instead.
+
+## Immersive (speaker layouts)
+
+Put it on a track or bus with a speaker layout from 5.0 up to 9.1.6 (5.1, 7.1, 7.1.2, 7.1.4, 7.1.6, 9.1.6 and the rest; in Pro Tools Studio up to 7.1.6, 9.1.6 needs Pro Tools Ultimate). On mono and stereo tracks nothing changes. On a speaker layout:
+
+- Zone Link: the channels are grouped into zones: front (L C R and wides), surrounds, and tops, each with its own detector. At 100% every speaker gets the same gain reduction, exactly like a stereo bus compressor, and the image never moves. Lower values let each zone breathe more on its own, and 0% compresses each zone independently.
+- LFE: off (the default), the LFE channel passes untouched, bit for bit (no compression, Color, Mix or Makeup). On, it is compressed as its own zone.
+- The Glue Meter window shows a bar for every speaker, with the glue reading on top, and the gain reduction readout shows each zone (F, S, T).
+
 ## Meters
 
 - Gain Reduction: how much the compressor is reducing the level right now.

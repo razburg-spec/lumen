@@ -98,6 +98,10 @@ Drag the bottom-right corner to scale the whole window. The rack keeps its propo
 
 ---
 
+## Speaker layouts
+
+The rack runs on mono, stereo and every speaker layout from 5.0 to 9.1.6 (7.1.4 and so on). Every unit follows the track's layout and shows its Immersive controls (Zone Link, LFE, channel bars). On speaker layouts, the LFE passes untouched through the whole chain unless a unit's LFE button is on.
+
 ## Formats
 
 AU, VST3 and AAX on macOS. VST3 and AAX on Windows.

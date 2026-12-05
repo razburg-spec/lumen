@@ -430,8 +430,7 @@ void VelumView::paint (juce::Graphics& g)
     {
         g.setColour (juce::Colours::black.withAlpha (0.55f));
         g.fillRoundedRectangle (plateArea.toFloat().translated (0.0f, 4.0f).expanded (2.0f), 6.0f);
-        g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
-        g.drawImage (panel, plateArea.toFloat(), juce::RectanglePlacement::stretchToFit);
+        Obsidian::drawSharp (g, "panel_jpg", plateArea.toFloat());
     }
     else
     {

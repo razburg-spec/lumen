@@ -430,7 +430,8 @@ void VelumView::paint (juce::Graphics& g)
     {
         g.setColour (juce::Colours::black.withAlpha (0.55f));
         g.fillRoundedRectangle (plateArea.toFloat().translated (0.0f, 4.0f).expanded (2.0f), 6.0f);
-        Obsidian::drawSharp (g, "panel_jpg", plateArea.toFloat());
+        // 0.55: the opacity the panel always had (it inherited the shadow colour's alpha); keeps the look.
+        Obsidian::drawSharp (g, "panel_jpg", plateArea.toFloat(), 0.55f);
     }
     else
     {

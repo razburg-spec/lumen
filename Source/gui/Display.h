@@ -61,7 +61,9 @@ private:
     juce::dsp::WindowingFunction<float> hann { (size_t) fftSize, juce::dsp::WindowingFunction<float>::hann, false };
     std::vector<float> dryRing, wetRing, fftData, scratch;
     int ringPos = 0;
-    std::array<float, numSpecPoints> drySpec {}, wetSpec {};
+    std::array<float, numSpecPoints> drySpec {}, wetSpec {};     // drawn curves, dB
+    std::array<float, numSpecPoints> dryPower {}, wetPower {};   // time-averaged power per point
+    double sinceAnalysis = 0.0, lastSampleMs = 0.0, lastAudibleMs = -1.0e9;
 
     juce::VBlankAttachment vblank { this, [this] { onScreenRefresh(); } };
 

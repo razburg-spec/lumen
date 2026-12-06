@@ -8,6 +8,7 @@ namespace
     constexpr float minDb = -60.0f, maxDb = 6.0f;
     constexpr float specFloorDb = -90.0f, specTopDb = -24.0f;   // live spectrum range (after the tilt)
     constexpr float specLowHz = 20.0f, specHighHz = 20000.0f;
+    float specHz (float position) { return specLowHz * std::pow (specHighHz / specLowHz, position); }
 
     // Beats per delay division, in the order of the delayDivision choices.
     constexpr float divisionBeats[] = { 1.0f / 16.0f, 1.0f / 8.0f, 1.0f / 6.0f, 1.0f / 4.0f, 3.0f / 8.0f, 1.0f / 3.0f,
@@ -36,6 +37,8 @@ Display::Display (APVTS& s, LevelScope& scope) : state (s), levels (scope)
     fftData.assign ((size_t) fftSize * 2, 0.0f);
     scratch.assign ((size_t) fftSize / 2 + 1, 0.0f);
     drySpec.fill (specFloorDb);
+    dryPower.fill (0.0f);
+    wetPower.fill (0.0f);
     wetSpec.fill (specFloorDb);
     levels.pull ([] (const LevelScope::Frame&) {});   // drop anything left from an earlier window
     levels.pullSamples ([] (const LevelScope::Sample&) {});
@@ -122,11 +125,20 @@ bool Display::updateSpectrum (double seconds)
     if (liveStyle != LiveStyle::spectrum)
         return false;
 
+    // The spectrum is analysed only when new audio has come in, which in a host that hands audio
+    // over in large blocks is not every screen refresh. Between analyses the last result holds
+    // (it must never sag toward the floor, or the curve pulses); it fades out only once audio
+    // has really stopped.
+    const auto now = juce::Time::getMillisecondCounterHiRes();
+    sinceAnalysis += seconds;
+    if (arrived > 0)
+        lastSampleMs = now;
+    const bool stopped = now - lastSampleMs > 150.0;
+
     const auto sr = levels.sampleRate();
     const auto binHz = sr / fftSize;
-    const auto analyse = [&] (const std::vector<float>& ring, std::array<float, numSpecPoints>& spec)
+    const auto analyse = [&] (const std::vector<float>& ring, std::array<float, numSpecPoints>& power)
     {
-        std::array<float, numSpecPoints> target;
         if (arrived > 0)
         {
             for (int i = 0; i < fftSize; ++i)
@@ -136,47 +148,65 @@ bool Display::updateSpectrum (double seconds)
             fft.performFrequencyOnlyForwardTransform (fftData.data(), true);
             for (size_t b = 0; b < scratch.size(); ++b)   // power, scaled so a full-scale sine reads 0 dB
                 scratch[b] = juce::square (fftData[b] * 4.0f / (float) fftSize);
+        }
 
-            for (int k = 0; k < numSpecPoints; ++k)
+        // Power is averaged over ~250 ms, so single FFT frames never show on their own.
+        const auto blend = (float) (1.0 - std::exp (-sinceAnalysis / 0.25));
+        for (int k = 0; k < numSpecPoints; ++k)
+        {
+            double target = 0.0;
+            if (arrived > 0)
             {
-                // A band a fraction of an octave wide around each point: smooth, like an ear hears it.
-                const auto pos = (float) k / (float) (numSpecPoints - 1);
-                const auto f = specLowHz * std::pow (specHighHz / specLowHz, pos);
-                const auto lo = f * 0.917f / (float) binHz, hi = f * 1.091f / (float) binHz;   // 1/4 octave
-                double power = 0.0;
+                // A band a quarter octave wide around each point: smooth, like an ear hears it.
+                const auto f = specHz ((float) k / (float) (numSpecPoints - 1));
+                const auto lo = f * 0.917f / (float) binHz, hi = f * 1.091f / (float) binHz;
                 if (hi - lo < 1.0f)
                 {
                     const auto c = juce::jlimit (0.0f, (float) scratch.size() - 2.0f, f / (float) binHz);
                     const auto i0 = (int) c;
-                    power = juce::jmap (c - (float) i0, scratch[(size_t) i0], scratch[(size_t) i0 + 1]);
+                    target = juce::jmap (c - (float) i0, scratch[(size_t) i0], scratch[(size_t) i0 + 1]);
                 }
                 else
                 {
                     const auto b0 = juce::jlimit (0, (int) scratch.size() - 1, (int) std::ceil (lo));
                     const auto b1 = juce::jlimit (b0, (int) scratch.size() - 1, (int) std::floor (hi));
-                    for (int b = b0; b <= b1; ++b) power += scratch[(size_t) b];
-                    power /= (double) (b1 - b0 + 1);
+                    for (int b = b0; b <= b1; ++b) target += scratch[(size_t) b];
+                    target /= (double) (b1 - b0 + 1);
                 }
-                // +4.5 dB per octave around 1 kHz, so a full mix reads roughly flat.
-                target[(size_t) k] = (float) (10.0 * std::log10 (power + 1.0e-12)) + 4.5f * std::log2 (f / 1000.0f);
             }
+            power[(size_t) k] += blend * ((float) target - power[(size_t) k]);
         }
-        else
-            target.fill (specFloorDb);
-
-        // Rise quickly, settle slowly: the curve breathes with the music instead of flickering.
-        const auto rise = (float) juce::jmin (1.0, seconds * 18.0), fall = (float) juce::jmin (1.0, seconds * 3.5);
-        float peak = specFloorDb;
-        for (size_t k = 0; k < spec.size(); ++k)
-        {
-            const auto t = juce::jmax (specFloorDb, target[k]);
-            spec[k] += (t > spec[k] ? rise : fall) * (t - spec[k]);
-            peak = juce::jmax (peak, spec[k]);
-        }
-        return peak;
     };
-    const auto peak = juce::jmax (analyse (dryRing, drySpec), analyse (wetRing, wetSpec));
-    return peak > specFloorDb + 12.0f;
+    if (arrived > 0 || stopped)
+    {
+        analyse (dryRing, dryPower);
+        analyse (wetRing, wetPower);
+        sinceAnalysis = 0.0;
+    }
+
+    // Then, every screen refresh, the drawn curve glides toward it: up in ~90 ms, down in ~500 ms,
+    // the same at any refresh rate.
+    const auto rise = (float) (1.0 - std::exp (-seconds / 0.09)), fall = (float) (1.0 - std::exp (-seconds / 0.5));
+    float peak = specFloorDb;
+    const auto glide = [&] (const std::array<float, numSpecPoints>& power, std::array<float, numSpecPoints>& spec)
+    {
+        for (int k = 0; k < numSpecPoints; ++k)
+        {
+            // +4.5 dB per octave around 1 kHz, so a full mix reads roughly flat.
+            const auto f = specHz ((float) k / (float) (numSpecPoints - 1));
+            const auto t = juce::jmax (specFloorDb, 10.0f * std::log10 (power[(size_t) k] + 1.0e-12f) + 4.5f * std::log2 (f / 1000.0f));
+            auto& v = spec[(size_t) k];
+            v += (t > v ? rise : fall) * (t - v);
+            peak = juce::jmax (peak, v);
+        }
+    };
+    glide (dryPower, drySpec);
+    glide (wetPower, wetSpec);
+
+    // Stays on screen through short pauses, so the graph never blinks off between hits.
+    if (peak > specFloorDb + 12.0f)
+        lastAudibleMs = now;
+    return now - lastAudibleMs < 600.0;
 }
 
 void Display::paintLiveSpectrum (juce::Graphics& g, juce::Rectangle<float> plot) const

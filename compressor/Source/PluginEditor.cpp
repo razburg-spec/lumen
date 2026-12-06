@@ -261,11 +261,7 @@ void ChromaView::paint (juce::Graphics& g)
     g.drawText (juce::String::fromUTF8 ("RAZ BURG AUDIOCRAFTS  \xc2\xb7  ") + juce::String (JucePlugin_Name).toUpperCase() + " " + JucePlugin_VersionString,
                 footer, juce::Justification::centredLeft, false);
     g.setFont (Theme::font (11.0f));
-   #if JUCE_MAC
-    const auto fineHint = juce::String::fromUTF8 ("Double-click resets  \xc2\xb7  \xe2\x8c\x98 / Ctrl-drag for fine control");
-   #else
-    const auto fineHint = juce::String::fromUTF8 ("Double-click resets  \xc2\xb7  Ctrl-drag for fine control");
-   #endif
+    const auto fineHint = rba::knobHint();
     if (! update.isVisible())   // the update pill takes this spot when shown
         g.drawText (fineHint, footer, juce::Justification::centredRight, false);
 }

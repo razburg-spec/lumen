@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<KeelState rbaStateVersion="1" rbaPluginVersion="0.1.0">
+  <PARAM id="balance" value="0.0"/>
+  <PARAM id="bassInvert" value="0.0"/>
+  <PARAM id="bassLevel" value="-10.10000038146973"/>
+  <PARAM id="carve" value="11.0"/>
+  <PARAM id="crossover" value="114.0"/>
+  <PARAM id="delta" value="1.0"/>
+  <PARAM id="kickLevel" value="7.0"/>
+  <PARAM id="monoBelow" value="120.0"/>
+  <PARAM id="pair" value="1.0"/>
+  <PARAM id="punch" value="50.0"/>
+  <PARAM id="role" value="0.0"/>
+  <PARAM id="subDepth" value="13.60000038146973"/>
+  <PARAM id="subOwner" value="1.0"/>
+</KeelState>

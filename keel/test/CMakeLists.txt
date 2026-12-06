@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.22)
+project(KeelRenderTest VERSION 0.1.0)
+set(CMAKE_CXX_STANDARD 20)
+add_subdirectory(${JUCE_DIR} juce)
+juce_add_console_app(KeelRenderTest)
+target_sources(KeelRenderTest PRIVATE RenderTest.cpp ../Source/Parameters.cpp ../Source/dsp/KeelEngine.cpp)
+target_include_directories(KeelRenderTest PRIVATE ../../shared)
+target_compile_definitions(KeelRenderTest PRIVATE JUCE_USE_CURL=0 JUCE_WEB_BROWSER=0)
+target_link_libraries(KeelRenderTest PRIVATE juce::juce_audio_processors juce::juce_dsp
+  juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)

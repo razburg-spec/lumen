@@ -495,7 +495,7 @@ MatteEditor::MatteEditor (MatteProcessor& p)
 MatteEditor::~MatteEditor()
 {
     const float s = (float) getWidth() / (float) MatteView::designWidth;
-    if (std::abs (s - openScale) > 0.01f)
+    if (openScale > 0.0f && std::abs (s - openScale) > 0.01f)
         rba::EditorSize::rememberScale ("Matte2", s);
     view.setLookAndFeel (nullptr);
 }
@@ -504,6 +504,8 @@ void MatteEditor::resized()
 {
     const auto scale = (float) getWidth() / (float) MatteView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
-    if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
+    // Not while constructing: setResizeLimits() first resizes to the minimum, which must not be saved
+    // (it used to be, so Matte always reopened at half size).
+    if (openScale > 0.0f && scale > 0.0f && std::abs (scale - openScale) > 0.01f)
         rba::EditorSize::rememberScaleSoon ("Matte2", scale);
 }

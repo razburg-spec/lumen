@@ -16,7 +16,10 @@ namespace Obsidian
         juce::Typeface::Ptr mediumFace()  { static auto t = typeface (BinaryData::InterMedium_otf, BinaryData::InterMedium_otfSize); return t; }
         juce::Typeface::Ptr monoFace()    { static auto t = typeface (BinaryData::JetBrainsMonoRegular_ttf, BinaryData::JetBrainsMonoRegular_ttfSize); return t; }
 
-        juce::Font make (juce::Typeface::Ptr t, float h) { return juce::Font (juce::FontOptions (t).withHeight (h)); }
+        // Text is set larger than the nominal size: the series' 1280 px design opens at about 62% of the
+        // screen, where the nominal sizes read small and soft next to the other plug-ins (Raz 2026-12-07).
+        constexpr float textScale = 1.2f;
+        juce::Font make (juce::Typeface::Ptr t, float h) { return juce::Font (juce::FontOptions (t).withHeight (h * textScale)); }
 
         constexpr float startAngle = juce::MathConstants<float>::pi * -0.75f;
         constexpr float endAngle = juce::MathConstants<float>::pi * 0.75f;
@@ -239,8 +242,9 @@ namespace Obsidian
             valueText = formatter (p->convertFrom0to1 (v));
         else if (p != nullptr)
             valueText = p->getText (v, 32);
-        g.setColour (size == Size::big ? Colours::accent : Colours::muted);
-        g.setFont (mono (size == Size::big ? 15.0f : 12.0f));
+        // Values: clear and bright (Inter, not the thin mono face).
+        g.setColour (size == Size::big ? Colours::accent : Colours::text);
+        g.setFont (medium (size == Size::big ? 15.0f : 12.0f));
         g.drawText (valueText, text.removeFromTop (size == Size::big ? 22.0f : 16.0f), juce::Justification::centred, false);
         if (caption.isNotEmpty())
         {
@@ -403,9 +407,16 @@ namespace Obsidian
         g.drawText (product, nameArea, juce::Justification::bottomLeft, false);
         // Descriptor in the same white as the name, a step smaller.
         g.setColour (Colours::text);
-        const auto descFont = medium (16.0f);
-        const float descW = juce::GlyphArrangement::getStringWidth (descFont.withExtraKerningFactor (0.24f), descriptor.toUpperCase()) + 12.0f;
-        drawTracked (g, descriptor.toUpperCase(), juce::Rectangle<float> (nameArea.getRight() + 12.0f, nameArea.getY(), juce::jmax (260.0f, descW), nameArea.getHeight() - 5.0f),
+        // As large as fits before the end of the header area (the controls beside it start there).
+        auto descFont = medium (16.0f);
+        const float room = juce::jmax (80.0f, area.getRight() - nameArea.getRight() - 12.0f);
+        float descW = juce::GlyphArrangement::getStringWidth (descFont.withExtraKerningFactor (0.24f), descriptor.toUpperCase()) + 4.0f;
+        if (descW > room)
+        {
+            descFont = descFont.withHeight (descFont.getHeight() * room / descW);
+            descW = room;
+        }
+        drawTracked (g, descriptor.toUpperCase(), juce::Rectangle<float> (nameArea.getRight() + 12.0f, nameArea.getY(), descW + 8.0f, nameArea.getHeight() - 5.0f),
                      descFont, 0.24f, juce::Justification::bottomLeft);
 
         // Brand: mark + RAZ BURG AUDIOCRAFTS under the name.

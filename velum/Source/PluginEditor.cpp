@@ -477,7 +477,7 @@ void VelumView::paint (juce::Graphics& g)
                 g.setColour (off ? C::faint : C::accent);
                 Obsidian::drawTracked (g, VelumEngine::bandName (b.freq).toUpperCase(), t.removeFromTop (14.0f), Obsidian::semi (10.5f), 0.2f, juce::Justification::centred);
                 g.setColour (off ? C::faint : C::text);
-                g.setFont (Obsidian::mono (12.0f));
+                g.setFont (Obsidian::medium (12.0f));
                 g.drawText (b.freq >= 10000.0f ? juce::String (b.freq / 1000.0f, 1) + "k" : juce::String (b.freq / 1000.0f, 2) + "k",
                             t.removeFromTop (16.0f), juce::Justification::centred, false);
                 // weight bar
@@ -596,7 +596,7 @@ void VelumView::resized()
         update.setBounds (footer.withLeft (footer.getRight() - update.getIdealWidth()).withSizeKeepingCentre (update.getIdealWidth(), 24));
     }
 
-    bar.removeFromLeft (240);
+    bar.removeFromLeft (280);   // room for the brand text (set larger since 0.2.0)
     presets.setBounds (bar.removeFromLeft (360));
     licenceBadge.setBounds (bar.removeFromRight (124));
     bar.removeFromRight (18);
@@ -617,7 +617,7 @@ void VelumView::resized()
     const int top = plateArea.getY();
 
     badgeArea  = { getWidth() / 2 - 200, top + 8, 400, 18 };
-    headerArea = { x0, top + 26, 470, 60 };
+    headerArea = { x0, top + 26, 452, 60 };   // ends before the mode selector
 
     screenPocket = { x0, top + 102, 800, 330 };
     bandPocket   = { x0, screenPocket.getBottom() + 14, 800, 140 };

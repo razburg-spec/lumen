@@ -22,6 +22,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void poll();
+    Display& getDisplay() { return display; }
 
 private:
     void setAdvanced (bool);

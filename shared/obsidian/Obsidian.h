@@ -20,9 +20,9 @@ namespace Obsidian
         inline const juce::Colour screen     { 0xff08080b };
         inline const juce::Colour well       { 0xff040406 };
         inline const juce::Colour line       { 0xff23252c };
-        inline const juce::Colour text       { 0xffdcdee4 };
-        inline const juce::Colour muted      { 0xff8a8d96 };
-        inline const juce::Colour faint      { 0xff555862 };
+        inline const juce::Colour text       { 0xffeceef2 };
+        inline const juce::Colour muted      { 0xffa3a6af };   // brighter (was 8a8d96): small text must read clearly
+        inline const juce::Colour faint      { 0xff6e717b };   // (was 555862)
         // The glow colour of the plug-in (rose by default; each product may pick its own with setAccent).
         inline juce::Colour accent     { 0xffff4f7b };   // rose glow
         inline juce::Colour accentSoft { 0xffff8aa8 };

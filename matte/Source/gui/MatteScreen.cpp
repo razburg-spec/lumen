@@ -111,7 +111,7 @@ void MatteScreen::paint (juce::Graphics& g)
         const float x = xForHz (hz);
         g.setColour (juce::Colours::white.withAlpha (0.045f));
         g.drawVerticalLine (juce::roundToInt (x), plot.getY() + 34.0f, plot.getBottom());
-        g.setColour (Theme::faint);
+        g.setColour (Theme::muted.withAlpha (0.8f));
         g.drawText (hzText (hz), juce::Rectangle<float> (x - 30.0f, plot.getBottom() - 20.0f, 60.0f, 18.0f), juce::Justification::centred);
     }
     for (float db : { -12.0f, -24.0f, -36.0f, -48.0f, -60.0f, -72.0f })
@@ -214,7 +214,7 @@ void MatteScreen::paint (juce::Graphics& g)
         g.setColour (Theme::rose);
         g.setFont (Theme::font (13.5f, true));
         g.drawText (hzText (n.hz), juce::Rectangle<float> (c.x - 50.0f, c.y + 11.0f, 100.0f, 17.0f), juce::Justification::centred);
-        g.setColour (Theme::muted);
+        g.setColour (Theme::text);
         g.setFont (Theme::mono (11.0f));
         g.drawText ("-" + juce::String (n.cutDb, 1) + " dB", juce::Rectangle<float> (c.x - 50.0f, c.y + 27.0f, 100.0f, 15.0f), juce::Justification::centred);
     }
@@ -229,8 +229,8 @@ void MatteScreen::paint (juce::Graphics& g)
     {
         g.setColour (juce::Colours::black.withAlpha (0.35f));
         g.fillRoundedRectangle (strip, 8.0f);
-        g.setColour (Theme::faint);
-        g.setFont (Theme::mono (10.0f));
+        g.setColour (Theme::muted);
+        g.setFont (Theme::caps (9.5f, 0.12f));
         g.drawText ("SOFTENING ACTIVITY", strip.reduced (10.0f, 4.0f), juce::Justification::topRight);
         const int bands = 40;
         for (int b = 0; b < bands; ++b)

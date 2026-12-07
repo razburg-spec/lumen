@@ -10,9 +10,9 @@ namespace Theme
     inline const juce::Colour surface { 0xff111216 };
     inline const juce::Colour raised  { 0xff1a1b20 };
     inline const juce::Colour line    { 0xff26282f };
-    inline const juce::Colour text    { 0xffdcdee4 };
-    inline const juce::Colour muted   { 0xff8a8d96 };
-    inline const juce::Colour faint   { 0xff555862 };
+    inline const juce::Colour text    { 0xffeceef2 };   // same as Obsidian::Colours (brighter small text)
+    inline const juce::Colour muted   { 0xffa3a6af };
+    inline const juce::Colour faint   { 0xff6e717b };
     inline const juce::Colour display { 0xff08080b };
 
     inline const juce::Colour brandTop    { 0xff1a4fc4 };
@@ -31,7 +31,8 @@ namespace Theme
     inline const juce::Colour metal       { 0xffb8bcc4 };
     inline const juce::Colour metalDark   { 0xff2a2c31 };
 
-    inline juce::Font mono (float height) { return Obsidian::mono (height); }
+    // Graph labels and readouts: the clear Inter face (the thin mono face read too faint at real window sizes).
+    inline juce::Font mono (float height) { return Obsidian::medium (height); }
 
     inline juce::Font font (float height, bool bold = false)
     {

@@ -470,7 +470,7 @@ KeelEditor::KeelEditor (KeelProcessor& p)
 KeelEditor::~KeelEditor()
 {
     const float s = (float) getWidth() / (float) KeelView::designWidth;
-    if (std::abs (s - openScale) > 0.01f)
+    if (openScale > 0.0f && std::abs (s - openScale) > 0.01f)
         rba::EditorSize::rememberScale ("Keel", s);
     view.setLookAndFeel (nullptr);
 }
@@ -479,6 +479,7 @@ void KeelEditor::resized()
 {
     const auto scale = (float) getWidth() / (float) KeelView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
-    if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
+    // Remember a size the user picked, never the sizes the window passes through while it is being built.
+    if (scale > 0.0f && openScale > 0.0f && std::abs (scale - openScale) > 0.01f)
         rba::EditorSize::rememberScaleSoon ("Keel", scale);
 }

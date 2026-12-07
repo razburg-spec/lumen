@@ -84,7 +84,7 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
     KeelView view;
 
-    float openScale = 1.0f;   // the scale the window opened at (see rba/EditorSize.h)
+    float openScale = 0.0f;   // the scale the window opened at (0 until it has opened: nothing is remembered before)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KeelEditor)
 };

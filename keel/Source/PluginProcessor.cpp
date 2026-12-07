@@ -30,6 +30,7 @@ bool KeelProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void KeelProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    hostBypass.prepare (sampleRate, samplesPerBlock, juce::jmax (1, getMainBusNumOutputChannels()));
     engine.prepare (sampleRate, samplesPerBlock, getMainBusNumOutputChannels());
     setLatencySamples (engine.latencySamples());
     dryBuffer.setSize (juce::jmax (1, getMainBusNumOutputChannels()), samplesPerBlock);
@@ -92,6 +93,8 @@ void KeelProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
     const int numSamples = main.getNumSamples();
     for (int ch = getMainBusNumInputChannels(); ch < main.getNumChannels(); ++ch)
         main.clear (ch, 0, numSamples);
+    rba::HostBypass::sanitize (buffer);   // NaN / Inf from upstream (side-chain included) never reach the DSP
+    hostBypass.begin (main, getMainBusNumInputChannels());
 
     // The host timeline: the link matches the kick and the bass sample by sample on it.
     juce::int64 timeline = 0;
@@ -120,6 +123,7 @@ void KeelProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
         applyEvaluationGaps (main, numSamples);
     guard->noteBlock (numSamples, getSampleRate(), unlicensed, RBA_EVALUATION_GAPS);
     guard->process (main, guardVoice);
+    hostBypass.end (main, getLatencySamples(), hostBypassed);
 }
 
 //==============================================================================

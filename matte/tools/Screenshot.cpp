@@ -123,6 +123,8 @@ int main (int argc, char** argv)
     if (auto layout = juce::SystemStats::getEnvironmentVariable ("MATTE_LAYOUT_JSON", {}); layout.isNotEmpty())
         if (auto* view = findView (*editor))
             juce::File (layout).replaceWithText (view->layoutJson());
+    if (auto* w = std::getenv ("SHOT_WIDTH"))   // the real size on a screen (e.g. 937 = 62 percent of a 1512 pt Mac)
+        editor->setSize (juce::String (w).getIntValue(), juce::roundToInt (juce::String (w).getIntValue() * (double) MatteView::designHeight / MatteView::designWidth));
     for (float scale : { 1.0f, 2.0f })
     {
         auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);

@@ -156,13 +156,13 @@ void VelumScreen::paint (juce::Graphics& g)
     g.fillAll();
 
     // Grid.
-    g.setFont (mono (10.0f));
+    g.setFont (medium (10.0f));
     for (float f : { 1000.0f, 2000.0f, 3000.0f, 5000.0f, 7000.0f, 10000.0f, 15000.0f })
     {
         const float x = xFor (f);
         g.setColour (juce::Colour (0x10ffffff));
         g.drawVerticalLine (juce::roundToInt (x), graph.getY(), graph.getBottom());
-        g.setColour (Colours::faint);
+        g.setColour (Colours::muted.withAlpha (0.8f));
         g.drawText (juce::String (juce::roundToInt (f / 1000.0f)) + "k", juce::Rectangle<float> (x + 4.0f, graph.getBottom() - 16.0f, 40.0f, 14.0f),
                     juce::Justification::centredLeft, false);
     }
@@ -253,8 +253,8 @@ void VelumScreen::paint (juce::Graphics& g)
         g.setColour (nd.off ? Colours::faint : Colours::accent);
         g.setFont (semi (12.5f));
         g.drawText (nd.name + (nd.off ? "  OFF" : (nd.solo ? "  SOLO" : "")), label, juce::Justification::centred, false);
-        g.setColour (Colours::muted);
-        g.setFont (mono (10.5f));
+        g.setColour (nd.off ? Colours::faint : Colours::text);
+        g.setFont (medium (11.0f));
         const juce::String hz = nd.freq >= 10000.0f ? juce::String (nd.freq / 1000.0f, 1) + "k" : juce::String (nd.freq / 1000.0f, 2) + "k";
         g.drawText (hz + "  -" + juce::String (nd.cut, 1) + " dB", label.translated (0.0f, 15.0f), juce::Justification::centred, false);
     }
@@ -309,8 +309,12 @@ void VelumScreen::paint (juce::Graphics& g)
             g.setColour (Colours::accent.withAlpha (0.45f + 0.55f * juce::jmin (1.0f, v / 12.0f)));
             g.fillRoundedRectangle (juce::Rectangle<float> (x, ev.getBottom() - 6.0f - h, barW, h), 1.0f);
         }
-        g.setColour (Colours::faint);
-        drawTracked (g, "SIBILANCE EVENTS", ev.withTrimmedLeft (14.0f).withTrimmedTop (4.0f).withHeight (12.0f), mono (9.0f), 0.1f, juce::Justification::centredLeft);
+        // The label sits on its own dark tag so the bars never run through it.
+        const auto tagArea = ev.withTrimmedLeft (8.0f).withTrimmedTop (3.0f).withHeight (16.0f).withWidth (150.0f);
+        g.setColour (juce::Colour (0xe0100c12));
+        g.fillRoundedRectangle (tagArea, 3.0f);
+        g.setColour (Colours::muted);
+        drawTracked (g, "SIBILANCE EVENTS", tagArea.withTrimmedLeft (6.0f), semi (9.0f), 0.12f, juce::Justification::centredLeft);
     }
 
     // Glass: a faint diagonal sheen and an inner edge.

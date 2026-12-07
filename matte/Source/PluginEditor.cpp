@@ -361,7 +361,7 @@ void MatteView::resized()
         update.setBounds (footer.withLeft (footer.getRight() - update.getIdealWidth()).withSizeKeepingCentre (update.getIdealWidth(), 24));
     }
 
-    bar.removeFromLeft (240);
+    bar.removeFromLeft (280);   // room for the brand text (set larger since 0.2.0)
     presets.setBounds (bar.removeFromLeft (360));
     licenceBadge.setBounds (bar.removeFromRight (124));
     bar.removeFromRight (18);
@@ -382,7 +382,7 @@ void MatteView::resized()
     const int top = plateArea.getY();
 
     badgeArea  = { getWidth() / 2 - 200, top + 8, 400, 18 };
-    headerArea = { x0, top + 26, 520, 74 };
+    headerArea = { x0, top + 26, 486, 74 };   // ends before the phase selector
 
     screenPocket = { x0, top + 102, 800, 330 };
     bandPocket   = { x0, screenPocket.getBottom() + 14, 800, 140 };

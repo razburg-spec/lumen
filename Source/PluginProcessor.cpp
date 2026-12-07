@@ -50,6 +50,7 @@ void LumenProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 void LumenProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
 {
     juce::ScopedNoDenormals noDenormals;
+    rba::HostBypass::sanitize (buffer);   // NaN / Inf from upstream never reach the reverb (they would ring forever)
     const int numIn = getTotalNumInputChannels();
     const int numOut = getTotalNumOutputChannels();
     const int numSamples = buffer.getNumSamples();

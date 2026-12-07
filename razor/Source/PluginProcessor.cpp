@@ -33,6 +33,8 @@ bool RazorProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void RazorProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    hostBypass.prepare (sampleRate, samplesPerBlock, juce::jmax (1, getMainBusNumOutputChannels()));
+    switchFade.prepare (sampleRate);
     engine.prepare (sampleRate, samplesPerBlock, getMainBusNumOutputChannels());
     const int latency = engine.latencyFor (currentParams());
     wantedLatency = latency;
@@ -82,8 +84,13 @@ void RazorProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     const int numSamples = main.getNumSamples();
     for (int ch = getMainBusNumInputChannels(); ch < main.getNumChannels(); ++ch)
         main.clear (ch, 0, numSamples);
+    rba::HostBypass::sanitize (buffer);   // NaN / Inf from upstream (side-chain included) never reach the DSP
+    hostBypass.begin (main, getMainBusNumInputChannels());
 
-    const auto params = currentParams();
+    auto params = currentParams();
+    const auto& k = switchFade.choose (SwitchKey { params.oversamplingStages, params.renderStages, params.stereo == RazorEngine::Stereo::midSide, params.bands, params.delta }, numSamples);
+    params.oversamplingStages = k.os; params.renderStages = k.render; params.bands = k.bands; params.delta = k.delta;
+    params.stereo = k.midSide ? RazorEngine::Stereo::midSide : RazorEngine::Stereo::leftRight;
     const int latency = engine.latencyFor (params);
     if (latency != wantedLatency.load())
     {
@@ -100,12 +107,14 @@ void RazorProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     }
 
     engine.process (main, params);
+    switchFade.apply (main, [&] (const SwitchKey& kk) { auto q = params; q.oversamplingStages = kk.os; q.renderStages = kk.render; return engine.latencyFor (q); });
     hostGrMeter->setGainReductionDb (engine.meters.clipDb.load());
 
     if (unlicensed)
         applyEvaluationGaps (main, numSamples);
     guard->noteBlock (numSamples, getSampleRate(), unlicensed, RBA_EVALUATION_GAPS);
     guard->process (main, guardVoice);
+    hostBypass.end (main, wantedLatency.load(), hostBypassed);
 }
 
 const std::vector<rba::state::Migration>& RazorProcessor::stateMigrations()

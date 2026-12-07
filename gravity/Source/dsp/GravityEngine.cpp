@@ -72,8 +72,31 @@ void GravityEngine::prepare (double sampleRate, int maxBlockSize, int numChannel
     reset();
 }
 
+int GravityEngine::latencyFor (const Params& p) const
+{
+    const auto* os = p.oversampling == 2 ? os4.get() : (p.oversampling == 1 ? os2.get() : nullptr);
+    return os != nullptr ? juce::jlimit (0, alignSize - 1, (int) std::ceil (os->getLatencyInSamples() - 0.05)) : 0;
+}
+
+void GravityEngine::alignInPlace (float* const* ch, int numCh, int n, int latency)
+{
+    int pos = alignPos;
+    for (int i = 0; i < n; ++i)
+    {
+        for (int c = 0; c < numCh; ++c)
+        {
+            alignRing[c][pos] = ch[c][i];
+            ch[c][i] = alignRing[c][(pos - latency + alignSize) % alignSize];
+        }
+        pos = (pos + 1) % alignSize;
+    }
+    alignPos = pos;
+}
+
 void GravityEngine::reset()
 {
+    for (auto& r : alignRing) std::fill (std::begin (r), std::end (r), 0.0f);
+    alignPos = 0;
     rmsState = grEnv = grFast = grSlow = lastGainDb = 0.0f;
     for (auto& h : hpf) h.reset();
     for (auto& h : modeHpf) h.reset();
@@ -301,7 +324,9 @@ void GravityEngine::processChunk (juce::AudioBuffer<float>& main, const juce::Au
         lastOversampling = p.oversampling;
     }
     if (colourPath.isSmoothing() || colourPath.getTargetValue() > 0.0f)
-        colourBlock (ch, numCh, n, p, maxGr);
+        colourBlock (ch, numCh, n, p, maxGr);   // aligns ch itself before the crossfade
+    else
+        alignInPlace (ch, numCh, n, latencyFor (p));
 
     // Output analysis (before the output gain, which doesn't change the shape of the dynamics).
     {
@@ -444,6 +469,7 @@ void GravityEngine::colourBlock (float* const* ch, int numCh, int n, const Param
         }
     }
 
+    alignInPlace (ch, numCh, n, latencyFor (p));   // the plain signal, delayed like the colour path
     for (int i = 0; i < n; ++i)
     {
         const float w = colourPath.getNextValue();

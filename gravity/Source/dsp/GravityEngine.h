@@ -52,6 +52,10 @@ public:
     };
 
     void prepare (double sampleRate, int maxBlockSize, int numChannels);
+
+    // Latency the engine adds: the Color stage's oversampling filters delay it by a few samples, and
+    // the plain path is delayed by the same amount so both line up (reported to the host).
+    int latencyFor (const Params& p) const;
     void reset();
 
     // main: the track (1 or 2 channels, in place). sidechain: the host's key input, or nullptr.
@@ -114,6 +118,11 @@ private:
     float dcIn[2] {}, dcOut[2] {};
     float inherentEnv = 0.0f;   // level the gain element's distortion is scaled to
     int lastOversampling = -1;
+    // Delays the uncoloured signal by the oversampler's latency so the two paths stay aligned.
+    static constexpr int alignSize = 64;
+    float alignRing[2][alignSize] {};
+    int alignPos = 0;
+    void alignInPlace (float* const* ch, int numCh, int n, int latency);
 
     // Glue / punch analysis (input and output measured the same way)
     struct Analysis

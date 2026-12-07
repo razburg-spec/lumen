@@ -76,6 +76,27 @@ void VertexEngine::prepare (double sampleRate, int maxBlockSize, int numChannels
     }
     assistLow.set (120.0f, fs);
     histPeriod = juce::jmax (1, (int) std::round (fs * 0.02));
+
+    // Grow every delay line and envelope to its largest size now (5 ms lookahead at 32x, the longest
+    // Bass Protect split), so changing a setting later never allocates memory on the audio thread.
+    for (const bool linear : { true, false })
+    {
+        Params big;
+        big.lookaheadMs = 5.0f;
+        big.linearPhase = linear;
+        big.oversamplingStages = 4;
+        big.renderStages = maxStages;
+        big.offline = true;
+        configured = false;
+        configure (big);
+    }
+    for (int c = 0; c < maxCh; ++c)
+    {
+        const int factor = 1 << maxStages;
+        boxSplit[c].setLength (vtx::BoxLowpass3::lengthFor (fs * factor, 60.0f));
+        splitLowDelay[c].setLength (splitDelayBase * factor);
+    }
+    bassHz = -1.0f;
     configured = false;
     reset();
 }
@@ -535,10 +556,13 @@ void VertexEngine::guardAndFinish (juce::AudioBuffer<float>& main, int n, const 
     for (int i = 0; i < n; ++i)
     {
         float v[maxCh];
+        // Level Match gain is applied before the guard sees the signal, so it can never push the
+        // output over the ceiling.
+        const float og = outGain.getNextValue();
         std::array<float, numZones> req {};
         for (int c = 0; c < nc; ++c)
         {
-            v[c] = ch[c][i];
+            v[c] = ch[c][i] * og;
             if (! active[c])
                 continue;
             const float tp = guardTp[c].push (v[c]);
@@ -563,10 +587,9 @@ void VertexEngine::guardAndFinish (juce::AudioBuffer<float>& main, int n, const 
                 zoneGuard[z] = std::max (zoneGuard[z], gr);
             }
         }
-        const float og = outGain.getNextValue();
         for (int c = 0; c < nc; ++c)
         {
-            float y = guardDelay[c].process (v[c]) * (active[c] ? g[zoneOf[(size_t) c]] : 1.0f) * og;
+            float y = guardDelay[c].process (v[c]) * (active[c] ? g[zoneOf[(size_t) c]] : 1.0f);
             if (p.delta)
                 y = juce::jlimit (-1.0f, 1.0f, y);
             if (lsb > 0.0f)

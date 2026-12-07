@@ -7,18 +7,28 @@
 #include <rba/StateIO.h>
 #include <rba/Activation.h>
 #include <rba/Guard.h>
+#include <rba/HostBypass.h>
+#include <rba/SwitchFade.h>
 
-class GravityProcessor : public juce::AudioProcessor
+class GravityProcessor : public juce::AudioProcessor,
+                         private juce::AsyncUpdater
 {
 public:
     GravityProcessor();
-    ~GravityProcessor() override = default;
+    ~GravityProcessor() override { cancelPendingUpdate(); }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     using AudioProcessor::processBlock;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // Host bypass: the DSP keeps running, the output is the input delayed by the latency (rba::HostBypass).
+    void processBlockBypassed (juce::AudioBuffer<float>& b, juce::MidiBuffer& m) override
+    {
+        hostBypassed = true;
+        processBlock (b, m);
+        hostBypassed = false;
+    }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -66,6 +76,16 @@ private:
     const juce::uint32 expectedGrant = rba::Activation::grantFor (rba::Activation::thisMachine());
     juce::SharedResourcePointer<rba::Guard> guard;   // independent tamper checks (shared/rba/Guard.h)
     rba::GuardVoice guardVoice;
+    rba::HostBypass hostBypass;
+    struct SwitchKey
+    {
+        int oversampling = 1, mode = 0;
+        bool operator== (const SwitchKey&) const = default;
+    };
+    rba::SwitchFade<SwitchKey> switchFade;   // click-free Mode / Oversampling changes
+    std::atomic<int> wantedLatency { 0 };
+    void handleAsyncUpdate() override { setLatencySamples (wantedLatency.load()); }
+    bool hostBypassed = false;
     juce::AudioBuffer<float> dryBuffer;
     juce::int64 evaluationClock = 0;
     int gapPeriod = 0, gapLength = 0;

@@ -48,11 +48,7 @@ RackProcessor::RackProcessor()
     units.push_back (makeVertexUnit());
     units.push_back (makeRazorUnit());   // added in 0.2: units are only ever appended (parameter order, sessions)
     // A new rack starts in the usual mastering order: Gravity, Shear, Vertex.
-    const int startOrder[] = { 0, 2, 1 };
-    for (size_t i = 0; i < units.size(); ++i)
-        order[i] = startOrder[i];
-    bypassDelay.resize (units.size());
-    bypassPos.assign (units.size(), 0);
+    storeOrder ({ 0, 2, 1 });
     addParameter (hostGrMeter = new rba::GainReductionMeter());
 
     // Host parameters, unit by unit (new units are only ever appended): the unit's bypass, then
@@ -116,11 +112,7 @@ void RackProcessor::prepareUnits()
             p.setPlayConfigDetails (ch, ch, rate, blockSize);
         p.setRateAndBufferSizeDetails (rate, blockSize);
         p.prepareToPlay (rate, blockSize);
-        const int lat = p.getLatencySamples();
-        bypassDelay[i].setSize (ch, juce::jmax (1, lat + 1));
-        bypassDelay[i].clear();
-        bypassPos[i] = 0;
-        total += lat;
+        total += p.getLatencySamples();
     }
     wantedLatency = total;
     setLatencySamples (total);
@@ -143,7 +135,7 @@ std::vector<int> RackProcessor::getOrder() const
 {
     std::vector<int> o;
     for (size_t i = 0; i < units.size(); ++i)
-        o.push_back (order[i].load());
+        o.push_back (slotOf (packedOrder.load(), i));
     return o;
 }
 
@@ -156,8 +148,7 @@ void RackProcessor::moveUnit (int unitIndex, int delta)
     const int to = juce::jlimit (0, (int) o.size() - 1, pos + delta);
     if (to == pos) return;
     std::swap (o[(size_t) pos], o[(size_t) to]);
-    for (size_t i = 0; i < o.size(); ++i)
-        order[i] = o[i];
+    storeOrder (o);
     layoutChanged.sendChangeMessage();
 }
 
@@ -170,38 +161,20 @@ void RackProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBu
 
     int total = 0;
     float gr = 0.0f;
+    const auto orderNow = packedOrder.load();   // one consistent order for the whole block
     for (size_t k = 0; k < units.size(); ++k)
     {
-        const int idx = order[k].load();
+        const int idx = slotOf (orderNow, k);
         auto& p = units[(size_t) idx]->getProcessor();
         if (p.isNonRealtime() != isNonRealtime())
             p.setNonRealtime (isNonRealtime());
-        const int lat = p.getLatencySamples();
-        total += lat;
+        total += p.getLatencySamples();
 
-        if (bypassParams[(size_t) idx]->get())
-        {
-            // Keep the unit's latency so the chain never shifts in time.
-            auto& d = bypassDelay[(size_t) idx];
-            if (d.getNumSamples() < lat + 1)
-            {
-                d.setSize (buffer.getNumChannels(), lat + 1, false, true, true);   // rare: latency grew
-                bypassPos[(size_t) idx] = 0;
-            }
-            const int len = lat + 1;
-            int pos = bypassPos[(size_t) idx];
-            for (int i = 0; i < n; ++i)
-            {
-                for (int ch = 0; ch < juce::jmin (buffer.getNumChannels(), d.getNumChannels()); ++ch)
-                {
-                    const float x = buffer.getSample (ch, i);
-                    d.setSample (ch, pos, x);
-                    buffer.setSample (ch, i, d.getSample (ch, (pos + 1) % len));
-                }
-                pos = (pos + 1) % len;
-            }
-            bypassPos[(size_t) idx] = pos;
-        }
+        // A bypassed unit keeps running on the real signal and outputs its input delayed by its own
+        // latency (rba::HostBypass), so the chain never shifts in time, nothing stale is replayed when
+        // it comes back, and every switch is a short crossfade instead of a click.
+        if (hostBypassed || bypassParams[(size_t) idx]->get())
+            p.processBlockBypassed (buffer, midi);
         else
         {
             p.processBlock (buffer, midi);
@@ -265,8 +238,7 @@ void RackProcessor::setStateInformation (const void* data, int size)
     for (int i = 0; i < (int) units.size(); ++i)
         if (std::find (o.begin(), o.end(), i) == o.end())
             o.push_back (i);
-    for (size_t i = 0; i < o.size(); ++i)
-        order[i] = o[i];
+    storeOrder (o);
     expandedUnit = juce::jmax (0, indexOf (xml->getStringAttribute ("expanded")));
     layoutChanged.sendChangeMessage();
 }

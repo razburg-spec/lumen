@@ -63,6 +63,7 @@ private:
 // scroll = Q, Cmd/Ctrl + scroll = gain. Hovering a point shows its values with a listen button.
 class EqDisplay : public juce::Component
 {
+    friend struct PrismInteractionTest;
 public:
     explicit EqDisplay (PrismProcessor&);
     ~EqDisplay() override;
@@ -121,7 +122,13 @@ private:
     void endGestures();
     void setAsStep (const juce::String& id, float plain);
     void resetBand (int band);
-    void createBandAt (juce::Point<float>);
+    int createBandAt (juce::Point<float>, bool onlyBandsThatAreOff = false);   // returns the band, or -1
+    float bandDbAt (int band, float hz) const;
+    int bandAreaAt (juce::Point<float>) const;
+    bool isOnCurve (juce::Point<float>) const;
+    juce::String bandsToText (juce::uint32 mask) const;
+    static std::vector<std::pair<int, PrismEngine::BandParams>> clipboardBands();
+    void applyBand (int band, const PrismEngine::BandParams&);
     void showBandMenu (int band);
     void showBackgroundMenu();
     void rebaseline (juce::Point<float> origin);

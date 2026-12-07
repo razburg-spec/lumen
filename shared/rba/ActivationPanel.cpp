@@ -2,6 +2,25 @@
 
 namespace rba
 {
+// Paid products (Pro Partner Pack, Surgical series) are sold through the subscription; the free
+// First Partner Pack is not. Their activation text must not call them free.
+static bool isSubscriptionProduct()
+{
+    static const juce::StringArray paid { "gravity", "vertex", "razor", "propartnerrack", "velum", "matte", "keel" };
+    return paid.contains (juce::String (RBA_PRODUCT_SLUG));
+}
+
+// Free plugins always insert evaluation gaps while not activated; paid ones only in builds made with
+// PRO_PACK_EVALUATION=ON (RBA_EVALUATION_GAPS). Only promise gaps where the build inserts them.
+static bool insertsEvaluationGaps()
+{
+   #ifdef RBA_EVALUATION_GAPS
+    return ! isSubscriptionProduct() || (RBA_EVALUATION_GAPS != 0);
+   #else
+    return true;
+   #endif
+}
+
 namespace
 {
     juce::Font font (float height, bool bold = false)
@@ -134,8 +153,9 @@ void ActivationPanel::refresh()
     {
         case State::notActivated:
             heading = "Activate " + name;
-            body = name + " is free. Activate it once with your free AudioCrafts account: your browser opens, "
-                   "you sign in and approve this computer. Up to " + juce::String (Activation::maxComputers) + " computers per account.";
+            body = (isSubscriptionProduct() ? name + " is included in the AudioCrafts subscription. Activate it once with your AudioCrafts account: "
+                                            : name + " is free. Activate it once with your free AudioCrafts account: ")
+                   + "your browser opens, you sign in and approve this computer. Up to " + juce::String (Activation::maxComputers) + " computers per account.";
             primary.setButtonText ("Activate in browser");
             secondary.setButtonText ("Later");
             break;
@@ -177,7 +197,7 @@ void ActivationPanel::refresh()
             showMessage (status.problem, true);
         else if (status.state == State::waiting)
             showMessage ("Waiting for your approval in the browser...", false);
-        else if (status.state == State::notActivated || status.state == State::verifyNeeded)
+        else if ((status.state == State::notActivated || status.state == State::verifyNeeded) && insertsEvaluationGaps())
             showMessage ("Until then the effect drops out for a moment every 40 seconds.", false);
         else
             showMessage ({}, false);

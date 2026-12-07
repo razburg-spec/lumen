@@ -22,13 +22,15 @@ Everything can be done right on the graph. The mouse works the way most pro EQs 
 
 Dragging
 - Drag a point: frequency and gain together. On a cut (no gain), up and down sets the corner resonance (Q).
+- Grab the white curve anywhere and drag up or down: a free band appears right there and follows the mouse.
+- With several bands selected, their gains scale together: a +6 dB band moves twice as far as a +3 dB one.
 - Shift-drag: fine adjustment.
 - Option/Alt-drag: one axis only (frequency or gain), whichever way you move first.
 - Cmd/Ctrl + drag up or down: Q (up = narrower, down = wider).
 - Drag the two small width dots beside a selected bell: set its width directly.
 - You can press or release Shift and Cmd/Ctrl during a drag; the point continues smoothly.
 
-Scrolling over a point
+Scrolling over a band (its point, its shaded area, or while dragging it)
 - Scroll: Q. On a cut: the slope (12, 24, 36, 48 dB/oct).
 - Cmd/Ctrl + scroll: gain.
 - Shift + scroll: fine.
@@ -39,9 +41,9 @@ Clicking
 - Option/Alt-click a point: switch the band on or off.
 - Cmd/Ctrl + Option/Alt-click: Low or High band: Cut or Shelf.
 - Option/Alt + Shift-click: next cut slope.
-- Double-click a point: type its values. Tab steps through Frequency, Gain and Q; Return confirms, Esc cancels. Frequencies can be typed as 2.5k.
-- Click an empty spot with nothing selected (or double-click / Cmd-Ctrl-click it anytime): brings a free band there. Click an empty spot while bands are selected: deselect.
-- Right-click a point: band menu (On, Cut or Shelf, slope, Type values, Reset band). Right-click an empty spot: select all, all bands off, reset all bands.
+- Double-click a point: type its values. Tab steps through Frequency, Gain and Q; Return confirms, Esc cancels. Frequencies can be typed as 2.5k or as a note: A4, C#2, C#2+13 (cents).
+- Click an empty spot with nothing selected (or double-click / Cmd-Ctrl-click it anytime): brings a free band there. At the far left or far right it switches on the Low Cut or High Cut instead. Click an empty spot while bands are selected: deselect.
+- Right-click a point: band menu (On, Cut or Shelf, slope, Type values, Reset band, Copy band, Paste onto this band). Right-click an empty spot: select all, all bands off, reset all bands, Copy all bands, Paste bands. Copy and paste also work between two Prism windows.
 
 ## Listening to one band
 
@@ -75,7 +77,16 @@ Clicking
 ## General
 
 - Prism opens flat and passes the audio untouched. Reset returns to that state.
-- Undo and Redo keep up to 100 steps. Double-click a knob to reset it.
+- Undo and Redo keep up to 100 steps.
+
+## Knobs
+
+- Drag up/down or left/right to turn a knob.
+- Shift-drag or Shift-scroll: fine control.
+- Cmd-click (Mac) or Ctrl-click (Windows): back to the default value.
+- Double-click: type an exact value, then Return (Esc cancels). Units are optional: 1k, 2.5 kHz, A4 (a note), 250 ms, 1.2 s, -3, 50% (halfway).
+- Scroll over a knob to turn it.
+- In Pro Tools the knobs follow Pro Tools' own keys instead: Option/Alt-click resets, Cmd-drag (Mac) or Ctrl-drag (Windows) is fine control.
 - Zero latency (unless Linear Phase is on).
 - Sessions saved with any earlier version of Prism open exactly as they were saved.
 

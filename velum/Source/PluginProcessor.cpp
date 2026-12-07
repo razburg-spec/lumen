@@ -34,6 +34,7 @@ bool VelumProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void VelumProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    hostBypass.prepare (sampleRate, samplesPerBlock, juce::jmax (1, getMainBusNumOutputChannels()));
     engine.prepare (sampleRate, samplesPerBlock, getMainBusNumOutputChannels());
     const int latency = engine.latencyFor (currentParams());
     wantedLatency = latency;
@@ -85,6 +86,8 @@ void VelumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     const int numSamples = main.getNumSamples();
     for (int ch = getMainBusNumInputChannels(); ch < main.getNumChannels(); ++ch)
         main.clear (ch, 0, numSamples);
+    rba::HostBypass::sanitize (buffer);   // NaN / Inf from upstream (side-chain included) never reach the DSP
+    hostBypass.begin (main, getMainBusNumInputChannels());
 
     const auto params = currentParams();
     const int latency = engine.latencyFor (params);
@@ -118,6 +121,7 @@ void VelumProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         applyEvaluationGaps (main, numSamples);
     guard->noteBlock (numSamples, getSampleRate(), unlicensed, RBA_EVALUATION_GAPS);
     guard->process (main, guardVoice);
+    hostBypass.end (main, wantedLatency.load(), hostBypassed);
 }
 
 const std::vector<rba::state::Migration>& VelumProcessor::stateMigrations()

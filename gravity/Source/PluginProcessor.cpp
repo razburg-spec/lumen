@@ -54,7 +54,11 @@ bool GravityProcessor::hasExternalKeyBus() const
 
 void GravityProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    hostBypass.prepare (sampleRate, samplesPerBlock, juce::jmax (1, getMainBusNumOutputChannels()));
+    switchFade.prepare (sampleRate);
     engine.prepare (sampleRate, samplesPerBlock, getMainBusNumOutputChannels());
+    wantedLatency = engine.latencyFor (currentParams());
+    setLatencySamples (wantedLatency.load());
     dryBuffer.setSize (juce::jmax (1, getMainBusNumOutputChannels()), samplesPerBlock);
     gapPeriod = juce::roundToInt (sampleRate * 40.0);
     gapLength = juce::roundToInt (sampleRate * 1.5);
@@ -97,6 +101,20 @@ void GravityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
     const int numSamples = main.getNumSamples();
     for (int ch = getMainBusNumInputChannels(); ch < main.getNumChannels(); ++ch)
         main.clear (ch, 0, numSamples);
+    rba::HostBypass::sanitize (buffer);
+    auto params = currentParams();
+    const auto& k = switchFade.choose (SwitchKey { params.oversampling, params.mode }, numSamples);
+    params.oversampling = k.oversampling;
+    params.mode = k.mode;
+    {
+        const int latency = engine.latencyFor (params);
+        if (latency != wantedLatency.load())
+        {
+            wantedLatency = latency;
+            triggerAsyncUpdate();
+        }
+    }   // NaN / Inf from upstream (side-chain included) never reach the DSP
+    hostBypass.begin (main, getMainBusNumInputChannels());
 
     juce::AudioBuffer<float> key;
     const juce::AudioBuffer<float>* keyPtr = nullptr;
@@ -114,13 +132,15 @@ void GravityProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mid
             dryBuffer.copyFrom (ch, 0, main, ch, 0, numSamples);
     }
 
-    engine.process (main, keyPtr, currentParams());
+    engine.process (main, keyPtr, params);
+    switchFade.apply (main, [&] (const SwitchKey& kk) { auto q = params; q.oversampling = kk.oversampling; return engine.latencyFor (q); });
     hostGrMeter->setGainReductionDb (engine.meters.gainReductionDb.load());
 
     if (unlicensed)
         applyEvaluationGaps (main, numSamples);
     guard->noteBlock (numSamples, getSampleRate(), unlicensed, RBA_EVALUATION_GAPS);
     guard->process (main, guardVoice);
+    hostBypass.end (main, wantedLatency.load(), hostBypassed);
 }
 
 const std::vector<rba::state::Migration>& GravityProcessor::stateMigrations()

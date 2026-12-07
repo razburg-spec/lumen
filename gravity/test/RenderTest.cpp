@@ -359,6 +359,140 @@ int main()
         check (weakest >= 1.0, "modes clearly distinct (weakest pair score)", weakest);
     }
 
+    // 13. Immersive (7.1.4, 9.1.6): LFE untouched, Zone Link, Link groups across instances.
+    {
+        using S = juce::AudioChannelSet;
+        namespace imm = rba::immersive;
+        const auto layout = imm::Layout::fromChannelSet (S::create7point1point4());
+        const int nch = layout.numChannels;
+        int lfeCh = -1;
+        for (int c = 0; c < nch; ++c) if (layout.zone[(size_t) c] == imm::lfe) lfeCh = c;
+        const auto st = drums (4.0);
+        juce::AudioBuffer<float> in (nch, st.getNumSamples());
+        for (int c = 0; c < nch; ++c)
+            for (int i = 0; i < st.getNumSamples(); ++i)
+                in.setSample (c, i, st.getSample (c % 2, (i + 53 * c) % st.getNumSamples()));
+
+        auto renderImm = [&] (const juce::AudioBuffer<float>& src, const GravityEngine::Params& p, const imm::Layout& l)
+        {
+            GravityEngine e; e.setLayout (l); e.prepare (fs, block, l.numChannels);
+            juce::AudioBuffer<float> out (src);
+            run (e, out, p);
+            return out;
+        };
+        // The latency the engine reports for a setting (the dry path is aligned with the oversampled Color path).
+        auto latencyOf = [&] (const GravityEngine::Params& p, const imm::Layout& l)
+        {
+            GravityEngine e; e.setLayout (l); e.prepare (fs, block, l.numChannels);
+            return e.latencyFor (p);
+        };
+        auto p = comp (GravityModes::diode, -24.0f, 4.0f);
+        p.color = 0.4f; p.makeupDb = 4.0f; p.mix = 0.8f;
+        auto out = renderImm (in, p, layout);
+        const int pLat = latencyOf (p, layout);
+        float lfeDiff = 0.0f;
+        for (int i = 0; i < out.getNumSamples(); ++i)
+            lfeDiff = std::max (lfeDiff, std::abs (out.getSample (lfeCh, i) - (i >= pLat ? in.getSample (lfeCh, i - pLat) : 0.0f)));
+        check (lfeDiff == 0.0f && finite (out), "7.1.4: LFE passes bit-exact, delayed by the latency (Color, Mix, Makeup too)", lfeDiff);
+        auto p2 = p; p2.makeupDb = 0.0f; p2.color = 0.0f; p2.mix = 1.0f;
+        auto o1 = renderImm (in, p2, layout);
+        double drop = 1.0e9;   // the least-compressed speaker
+        for (int c = 0; c < nch; ++c)
+        {
+            if (c == lfeCh) continue;
+            juce::AudioBuffer<float> a (1, out.getNumSamples()), b (1, out.getNumSamples());
+            a.copyFrom (0, 0, in, c, 0, a.getNumSamples()); b.copyFrom (0, 0, o1, c, 0, b.getNumSamples());
+            drop = std::min (drop, (double) (rmsDb (a, 48000, a.getNumSamples()) - rmsDb (b, 48000, b.getNumSamples())));
+        }
+        check (drop > 2.0, "7.1.4: every speaker compressed", drop);
+
+        auto q = p2; q.processLfe = true;
+        auto o2 = renderImm (in, q, layout);
+        float lfeChange = 0.0f;
+        for (int i = 0; i < o2.getNumSamples(); ++i)
+            lfeChange = std::max (lfeChange, std::abs (o2.getSample (lfeCh, i) - in.getSample (lfeCh, i)));
+        check (lfeChange > 0.01f, "Process LFE: the LFE is compressed too", lfeChange);
+
+        // Zone Link: hits only in the tops; a steady tone in front well under the threshold.
+        auto linkTest = [&] (float link)
+        {
+            juce::AudioBuffer<float> b (nch, (int) (3.0 * fs));
+            const auto hits = drums (3.0);
+            for (int c = 0; c < nch; ++c)
+                for (int i = 0; i < b.getNumSamples(); ++i)
+                {
+                    float v = 0.0f;
+                    if (layout.zone[(size_t) c] == imm::top) v = hits.getSample (0, i);
+                    else if (layout.zone[(size_t) c] == imm::front) v = 0.02f * (float) std::sin (2.0 * juce::MathConstants<double>::pi * 300.0 * i / fs);
+                    b.setSample (c, i, v);
+                }
+            auto r = comp (GravityModes::digital, -24.0f, 4.0f);
+            r.zoneLink = link;
+            auto o = renderImm (b, r, layout);
+            const int l = latencyOf (r, layout);
+            double e = 0.0, ref = 0.0;
+            for (int i = 9600; i < b.getNumSamples() - l; ++i)
+            {
+                const double d = o.getSample (layout.left, i + l) - b.getSample (layout.left, i);
+                e += d * d; ref += (double) b.getSample (layout.left, i) * b.getSample (layout.left, i);
+            }
+            return 10.0 * std::log10 (e / ref + 1e-20);
+        };
+        const double linked = linkTest (1.0f), free = linkTest (0.0f);
+        check (linked > free + 20.0, "Zone Link 100%: front ducks with the tops' hits (error dB)", linked);
+        check (free < -60.0, "Zone Link 0%: front untouched by the tops' hits (error dB)", free);
+
+        // Link group: two instances, A loud drums, B a quiet tone. Linked, B follows A's reduction;
+        // when A goes silent, B recovers (no latch).
+        auto groupTest = [&] (int group, double& recoveredDb)
+        {
+            GravityEngine a, b;
+            a.prepare (fs, block, 2); b.prepare (fs, block, 2);
+            auto pa = comp (GravityModes::digital, -24.0f, 4.0f); pa.linkGroup = group;
+            auto pb = pa;
+            auto da = drums (4.0);
+            da.clear (0, (int) (2.5 * fs), da.getNumSamples() - (int) (2.5 * fs));
+            da.clear (1, (int) (2.5 * fs), da.getNumSamples() - (int) (2.5 * fs));
+            auto tb = sine (300.0f, 0.02f, 4.0);
+            const auto tbIn = tb;
+            for (int s = 0; s < da.getNumSamples(); s += block)
+            {
+                const int n = juce::jmin (block, da.getNumSamples() - s);
+                juce::AudioBuffer<float> va (da.getArrayOfWritePointers(), 2, s, n), vb (tb.getArrayOfWritePointers(), 2, s, n);
+                a.process (va, nullptr, pa);
+                b.process (vb, nullptr, pb);
+            }
+            auto ratioDb = [&] (int from, int to)
+            {
+                double e = 0.0, r = 0.0;
+                for (int i = from; i < to; ++i) { e += tb.getSample (0, i) * tb.getSample (0, i); r += tbIn.getSample (0, i) * tbIn.getSample (0, i); }
+                return 10.0 * std::log10 (r / (e + 1e-20));
+            };
+            recoveredDb = ratioDb ((int) (3.5 * fs), (int) (4.0 * fs));
+            return ratioDb ((int) (0.5 * fs), (int) (2.4 * fs));
+        };
+        double rec1 = 0.0, rec0 = 0.0;
+        const double grLinked = groupTest (1, rec1), grAlone = groupTest (0, rec0);
+        check (grLinked > 3.0, "Link group: quiet instance compressed by the loud one (dB)", grLinked);
+        check (std::abs (grAlone) < 0.01, "Link off: quiet instance untouched (dB)", grAlone);
+        check (std::abs (rec1) < 0.1, "Link group: recovers when the loud one goes quiet (dB)", rec1);
+
+        // 9.1.6, everything on: finite, CPU.
+        {
+            const auto big = imm::Layout::fromChannelSet (S::create9point1point6());
+            juce::AudioBuffer<float> b (big.numChannels, (int) (10.0 * fs));
+            const auto d = drums (10.0);
+            for (int c = 0; c < big.numChannels; ++c) b.copyFrom (c, 0, d, c % 2, 0, d.getNumSamples());
+            auto r = comp (GravityModes::variMu, -24.0f, 4.0f);
+            r.color = 0.6f; r.oversampling = 2; r.zoneLink = 0.5f; r.autoGain = true; r.mix = 0.7f;
+            const auto t0 = juce::Time::getMillisecondCounterHiRes();
+            auto o = renderImm (b, r, big);
+            const double secs = (juce::Time::getMillisecondCounterHiRes() - t0) / 1000.0;
+            check (finite (o), "9.1.6 Vari-Mu, Color 4x, Auto Gain: stable");
+            check (secs < 10.0, "9.1.6 Color 4x runs faster than real time (CPU % of one core)", 100.0 * secs / 10.0);
+        }
+    }
+
     std::printf ("\n%s (%d failure%s)\n", failures == 0 ? "ALL PASSED" : "FAILED", failures, failures == 1 ? "" : "s");
     return failures == 0 ? 0 : 1;
 }

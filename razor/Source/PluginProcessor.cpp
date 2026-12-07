@@ -17,6 +17,7 @@ RazorProcessor::RazorProcessor()
     oversample = raw (ParamID::oversample); renderOs = raw (ParamID::renderOs);
     lock = raw (ParamID::lock);             delta = raw (ParamID::delta);
     levelMatch = raw (ParamID::levelMatch);
+    zoneLink = raw (ParamID::zoneLink);     processLfe = raw (ParamID::processLfe);
 
     // Gain reduction shown in the host's own mixer (Pro Tools: the bar next to the channel meter).
     // Added after every other parameter and kept out of the saved state.
@@ -25,14 +26,14 @@ RazorProcessor::RazorProcessor()
 
 bool RazorProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
+    // Mono, stereo and every speaker layout from 5.0 to 9.1.6 (rba/Immersive.h), same in and out.
     const auto out = layouts.getMainOutputChannelSet();
-    if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono())
-        return false;
-    return layouts.getMainInputChannelSet() == out;
+    return rba::immersive::isSupported (out) && layouts.getMainInputChannelSet() == out;
 }
 
 void RazorProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    engine.setLayout (busLayout());
     hostBypass.prepare (sampleRate, samplesPerBlock, juce::jmax (1, getMainBusNumOutputChannels()));
     switchFade.prepare (sampleRate);
     engine.prepare (sampleRate, samplesPerBlock, getMainBusNumOutputChannels());
@@ -73,6 +74,8 @@ RazorEngine::Params RazorProcessor::currentParams() const
     p.lock = lock->load() > 0.5f;
     p.delta = delta->load() > 0.5f;
     p.levelMatch = levelMatch->load() > 0.5f;
+    p.zoneLink = zoneLink->load() / 100.0f;
+    p.processLfe = processLfe->load() > 0.5f;
     return p;
 }
 

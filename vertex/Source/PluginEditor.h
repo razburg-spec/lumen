@@ -7,6 +7,7 @@
 #include "gui/LoudnessScreen.h"
 #include <rba/UpdateBanner.h>
 #include <rba/ActivationPanel.h>
+#include <rba/ChannelMeters.h>
 
 // The whole interface, laid out at a fixed design size and scaled as a unit.
 // Styled as one rack unit (the Pro Partner Pack look), so it can later sit in the Pro Partner Rack.
@@ -33,6 +34,7 @@ private:
     void updatePhaseLamp();
     void updateModeControls();
     void applyAssistant();
+    void updateImmersive();   // shows the Immersive controls instead of Stereo on multichannel buses
 
     VertexProcessor& processor;
 
@@ -50,6 +52,15 @@ private:
                linearPhase { "Linear Phase" }, delta { "Delta" }, levelMatch { "Level Match" };
     APVTS::ButtonAttachment truePeakAttachment, autoReleaseAttachment, softAttachment, deltaAttachment, levelMatchAttachment;
     juce::ParameterAttachment phaseAttachment, modeWatch;
+
+    // Immersive (multichannel buses): Zone Link + Process LFE + a level bar per channel, in place of Stereo.
+    ChromeKnob zoneLink;
+    LampButton processLfe { "Process LFE" };
+    APVTS::ButtonAttachment processLfeAttachment;
+    juce::ParameterAttachment lfeWatch;
+    rba::ChannelMeterStrip channelMeters;
+    rba::immersive::Layout shownLayout;
+    bool immersive = false;
 
     juce::Rectangle<int> rackArea, modeSection, meterSection, screenSection, limitSection, bassSection, stereoSection, outSection;
 

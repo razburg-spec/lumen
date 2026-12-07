@@ -6,6 +6,7 @@
 #include "gui/Toolbar.h"
 #include <rba/UpdateBanner.h>
 #include <rba/ActivationPanel.h>
+#include <rba/ChannelMeters.h>
 
 // The whole interface, laid out at a fixed design size and scaled as a unit.
 // Styled as one rack unit (the Pro Partner Pack look), so it can later sit in the Pro Partner Rack.
@@ -31,6 +32,8 @@ private:
     void updateHistoryButtons();
     void updateReleaseControls();
     void setReleaseMode (int mode);
+    void updateImmersive();
+    void updateLinkButton();
 
     GravityProcessor& processor;
 
@@ -49,6 +52,20 @@ private:
     APVTS::ButtonAttachment autoGainAttachment;
     juce::ParameterAttachment releaseModeAttachment;
     int releaseModeShown = -1;
+
+    // Link group (stereo too): one button that steps Off, 1, 2, 3, 4.
+    LampButton linkButton { "Link" };
+    juce::ParameterAttachment linkWatch;
+
+    // Immersive (5.0 .. 9.1.6): Zone Link and Process LFE beside Topology, channel bars in the Glue Meter window.
+    ChromeKnob zoneLink;
+    LampButton processLfe { "LFE" };
+    APVTS::ButtonAttachment processLfeAttachment;
+    juce::ParameterAttachment lfeWatch;
+    rba::ChannelMeterStrip channelMeters;
+    rba::immersive::Layout shownLayout;
+    bool immersive = false;
+    std::array<float, rba::immersive::numZones> zoneShown {};
 
     juce::Rectangle<int> rackArea, modeSection, meterSection, glueSection, compSection, detSection, colourSection, outSection;
 

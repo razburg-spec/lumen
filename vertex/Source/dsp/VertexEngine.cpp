@@ -20,7 +20,32 @@ void VertexEngine::prepare (double sampleRate, int maxBlockSize, int numChannels
 {
     fs = sampleRate;
     maxBlock = juce::jmax (1, maxBlockSize);
-    channels = juce::jlimit (1, 2, numChannels);
+    channels = juce::jlimit (1, maxCh, numChannels);
+    active = layout.numChannels == channels ? layout : rba::immersive::Layout();
+    if (layout.numChannels != channels)
+    {
+        active.numChannels = channels;
+        active.zone.fill (rba::immersive::front);
+        active.weight.fill (1.0f);
+        active.left = 0;
+        active.right = channels > 1 ? 1 : 0;
+    }
+    for (auto& z : zonesInUse) z = false;
+    hasLfe = false;
+    for (int c = 0; c < maxCh; ++c)
+    {
+        zoneOf[(size_t) c] = c < channels ? active.zone[(size_t) c] : rba::immersive::front;
+        if (c < channels)
+        {
+            zonesInUse[zoneOf[(size_t) c]] = true;
+            hasLfe = hasLfe || zoneOf[(size_t) c] == rba::immersive::lfe;
+        }
+    }
+    int zonesUsed = 0;
+    for (int z = 0; z < numZones; ++z)
+        if (zonesInUse[z] && z != rba::immersive::lfe) ++zonesUsed;
+    multiZone = zonesUsed > 1 || hasLfe;
+    lfePassLatency = -1;
 
     maxLatencyLinear = maxLatencyMinimum = 0;
     for (int s = 1; s <= maxStages; ++s)
@@ -44,6 +69,11 @@ void VertexEngine::prepare (double sampleRate, int maxBlockSize, int numChannels
     outGain.reset (fs, 0.03);
     loudness.prepare (fs, channels);
     assistMeter.prepare (fs, channels);
+    if (channels > 2)
+    {
+        loudness.setWeights (active.weight.data(), channels);
+        assistMeter.setWeights (active.weight.data(), channels);
+    }
     assistLow.set (120.0f, fs);
     histPeriod = juce::jmax (1, (int) std::round (fs * 0.02));
 
@@ -60,7 +90,7 @@ void VertexEngine::prepare (double sampleRate, int maxBlockSize, int numChannels
         configured = false;
         configure (big);
     }
-    for (int c = 0; c < 2; ++c)
+    for (int c = 0; c < maxCh; ++c)
     {
         const int factor = 1 << maxStages;
         boxSplit[c].setLength (vtx::BoxLowpass3::lengthFor (fs * factor, 60.0f));
@@ -78,9 +108,12 @@ void VertexEngine::reset()
         if (osLinear[s] != nullptr) osLinear[s]->reset();
         if (osMinimum[s] != nullptr) osMinimum[s]->reset();
     }
-    mainEnv.reset(); bassEnv.reset(); guardEnv.reset();
-    for (int c = 0; c < 2; ++c)
+    for (auto& e : mainEnv) e.reset();
+    for (auto& e : guardEnv) e.reset();
+    bassEnv.reset();
+    for (int c = 0; c < maxCh; ++c)
     {
+        lfePass[c].reset();
         lowDelay[c].reset(); fullDelay[c].reset(); osPad[c].reset(); guardDelay[c].reset();
         boxSplit[c].reset(); splitInDelay[c].reset(); splitLowDelay[c].reset();
         guardTp[c].reset(); meterTp[c].reset();
@@ -119,9 +152,9 @@ void VertexEngine::configure (const Params& p)
     const int factor = 1 << stages;
     const int laOs = la * factor;
 
-    mainEnv.configure (laOs, p.softEnvelope);
+    for (auto& e : mainEnv) e.configure (laOs, p.softEnvelope);
     bassEnv.configure (laOs, p.softEnvelope);
-    for (int c = 0; c < 2; ++c)
+    for (int c = 0; c < channels; ++c)
     {
         lowDelay[c].setLength (laOs);
         fullDelay[c].setLength (laOs);
@@ -139,14 +172,14 @@ void VertexEngine::configure (const Params& p)
     const int maxLat = curLinear ? maxLatencyLinear : maxLatencyMinimum;
     curPadOs = juce::jmax (0, (int) std::round ((maxLat - osLatency) * factor));
     bassHz = -1.0f;   // rebuild the Bass Protect split for this rate
-    for (int c = 0; c < 2; ++c)
+    for (int c = 0; c < channels; ++c)
     {
         osPad[c].setLength (curPadOs);
         splitInDelay[c].setLength (curLinear ? splitDelayBase * factor : 0);
         guardDelay[c].setLength (guardLookahead + vtx::TruePeakDetector::delay);
         guardTp[c].reset();
     }
-    guardEnv.configure (guardLookahead, true, 1);
+    for (auto& e : guardEnv) e.configure (guardLookahead, true, 1);
     meters.oversamplingInUse = factor;
     configured = true;
 }
@@ -186,6 +219,9 @@ void VertexEngine::process (juce::AudioBuffer<float>& main, const Params& p)
         runAssistant (main, n);
 
     configure (p);
+    const bool lfeAside = hasLfe && ! p.processLfe;
+    if (lfeAside)
+        passLfe (main, n, p, false);
 
     // Input gain and the stereo stage at the host rate.
     inputGain.setTargetValue (dbToGain (p.inputDb));
@@ -215,9 +251,37 @@ void VertexEngine::process (juce::AudioBuffer<float>& main, const Params& p)
         limitOversampled (base, p, grDb, bassGrDb);
 
     guardAndFinish (main, n, p, grDb);
+    if (lfeAside)
+        passLfe (main, n, p, true);
 
     meters.inputPeak = juce::jmax (meters.inputPeak.load(), inPeak);
     updateMeters (main, main, n, grDb, bassGrDb);
+}
+
+// LFE left alone: taken out before the chain (the chain sees silence there) and put back after it,
+// delayed by exactly the latency, so it stays in time with everything else and is bit-transparent.
+void VertexEngine::passLfe (juce::AudioBuffer<float>& main, int n, const Params& p, bool restore)
+{
+    const int latency = latencyFor (p);
+    for (int c = 0; c < juce::jmin (channels, main.getNumChannels()); ++c)
+    {
+        if (zoneOf[(size_t) c] != rba::immersive::lfe)
+            continue;
+        auto* x = main.getWritePointer (c);
+        if (! restore)
+        {
+            if (latency != lfePassLatency)
+                lfePass[c].setLength (latency);
+            auto* aside = raw.getWritePointer (c);
+            for (int i = 0; i < n; ++i)
+                aside[i] = lfePass[c].process (x[i]);
+            juce::FloatVectorOperations::clear (x, n);
+        }
+        else
+            juce::FloatVectorOperations::copy (x, raw.getReadPointer (c), n);
+    }
+    if (! restore)
+        lfePassLatency = latency;
 }
 
 void VertexEngine::stereoStage (juce::AudioBuffer<float>& main, int n, const Params& p)
@@ -295,7 +359,7 @@ void VertexEngine::limitOversampled (juce::dsp::AudioBlock<float>& block, const 
 
     // Release: Ember breathes a little slower, like a valve limiter.
     const float relMs = juce::jlimit (1.0f, 2000.0f, p.releaseMs) * (ember ? 1.4f : 1.0f);
-    mainEnv.setRelease ((float) (relMs * osRate / 1000.0), p.autoRelease, (float) (0.06 * osRate));
+    for (auto& e : mainEnv) e.setRelease ((float) (relMs * osRate / 1000.0), p.autoRelease, (float) (0.06 * osRate));
     // The low band recovers as fast as a kick decays, so it never stays thinned out.
     bassEnv.setRelease ((float) (60.0 * osRate / 1000.0), false);
     lowFastDecay = (float) std::exp (-1.0 / (0.004 * osRate));
@@ -306,7 +370,7 @@ void VertexEngine::limitOversampled (juce::dsp::AudioBlock<float>& block, const 
 
     if (std::abs (p.bassFreqHz - bassHz) > 0.01f || bassHz < 0.0f)
     {
-        for (int c = 0; c < 2; ++c)
+        for (int c = 0; c < channels; ++c)
         {
             bassSplit[c].set (p.bassFreqHz, osRate);
             if (curLinear)
@@ -332,21 +396,29 @@ void VertexEngine::limitOversampled (juce::dsp::AudioBlock<float>& block, const 
     float w = prevWarmth, knee = prevKnee, ceil = prevCeiling, bass = prevBass;
 
     const float dcCoeff = (float) (1.0 - std::exp (-2.0 * juce::MathConstants<double>::pi * 5.0 / osRate));
-    float* ch[2] = { block.getChannelPointer (0), nc > 1 ? block.getChannelPointer (1) : nullptr };
+    float* ch[maxCh] {};
+    for (int c = 0; c < nc; ++c)
+        ch[c] = block.getChannelPointer ((size_t) c);
+    bool active[maxCh] {};
+    for (int c = 0; c < nc; ++c)
+        active[c] = limited (c, p);
+    const bool lfeActive = p.processLfe;
+    const float link = juce::jlimit (0.0f, 1.0f, p.zoneLink);
 
     float maxGr = 0.0f, maxBass = 0.0f;
+    float zoneMax[numZones] {};
     for (int i = 0; i < n; ++i)
     {
         w += dW; knee += dK; ceil += dC; bass += dB;
         const float ceilDb = gainToDb (ceil);
         const float kneeStart = knee > 0.0f ? ceil * dbToGain (-0.5f * knee) : ceil;
 
-        float low[2] {}, high[2] {}, est[2] {}, x[2] {};
+        float low[maxCh], high[maxCh], est[maxCh], x[maxCh];
         float bassReq = 0.0f;
         for (int c = 0; c < nc; ++c)
         {
             float xs = ch[c][i];
-            if (w > 0.0f)
+            if (w > 0.0f && active[c])
             {
                 // Saturation on the difference only, DC-blocked: at 0% Ember is bit-exact.
                 const float diff = tube (xs, 1.0f + 2.5f * w, 0.16f * w) - xs;
@@ -368,12 +440,15 @@ void VertexEngine::limitOversampled (juce::dsp::AudioBlock<float>& block, const 
 
         // Bass Protect acts on low-end *hits* (a kick) only: a fast and a slow envelope of the low
         // band tell an attack from sustained bass. Sustained bass (an 808, a bass line) is limited
-        // with the rest of the mix, so the low end is never thinned out.
+        // with the rest of the mix, so the low end is never thinned out. (The LFE channel never
+        // takes part: it is not a split of the mix.)
         float hit = 0.0f;
         if (bass > 0.0f)
         {
-            float la = std::abs (low[0]);
-            if (nc > 1) la = std::max (la, std::abs (low[1]));
+            float la = 0.0f;
+            for (int c = 0; c < nc; ++c)
+                if (zoneOf[(size_t) c] != rba::immersive::lfe)
+                    la = std::max (la, std::abs (low[c]));
             lowFast = std::max (la, lowFast * lowFastDecay);
             lowSlow += (lowFast - lowSlow) * (lowFast > lowSlow ? lowSlowAttack : lowSlowRelease);
             const float target = lowFast > 1.0e-4f ? juce::jlimit (0.0f, 1.0f, (lowFast / (lowSlow + 1.0e-9f) - 1.05f) / 0.6f) : 0.0f;
@@ -387,7 +462,7 @@ void VertexEngine::limitOversampled (juce::dsp::AudioBlock<float>& block, const 
             const float xs = x[c];
             float gT = 1.0f;
             const float ax = std::abs (xs);
-            if (share > 0.0f && ax > ceil)
+            if (share > 0.0f && ax > ceil && zoneOf[(size_t) c] != rba::immersive::lfe)
             {
                 // The low band alone takes its share of the reduction this sample needs (at most 8 dB).
                 const float s = xs >= 0.0f ? 1.0f : -1.0f;
@@ -404,33 +479,54 @@ void VertexEngine::limitOversampled (juce::dsp::AudioBlock<float>& block, const 
         const float bassGr = bassEnv.process (bassReq);
         const float gLow = bassGr > 0.0f ? dbToGain (-bassGr) : 1.0f;
 
-        float level = std::abs (est[0]);
-        if (nc > 1) level = std::max (level, std::abs (est[1]));
-        float req = 0.0f;
-        if (level > kneeStart)
+        // The reduction each zone asks for (mono / stereo: Front only).
+        std::array<float, numZones> req {};
+        float level[numZones] {};
+        for (int c = 0; c < nc; ++c)
+            if (active[c])
+                level[zoneOf[(size_t) c]] = std::max (level[zoneOf[(size_t) c]], std::abs (est[c]));
+        for (int z = 0; z < numZones; ++z)
         {
-            const float over = gainToDb (level) - ceilDb;
+            if (! zonesInUse[z] || level[z] <= kneeStart)
+                continue;
+            const float over = gainToDb (level[z]) - ceilDb;
             if (knee <= 0.0f || over >= 0.5f * knee)
-                req = std::max (0.0f, over);
+                req[(size_t) z] = std::max (0.0f, over);
             else
             {
                 const float t = over + 0.5f * knee;
-                req = t * t / (2.0f * knee);
+                req[(size_t) z] = t * t / (2.0f * knee);
             }
         }
-        const float gr = mainEnv.process (req);
-        const float g = gr > 0.0f ? dbToGain (-gr) : 1.0f;
+        if (multiZone)
+            rba::immersive::linkZones (req, link, lfeActive);
+
+        float g[numZones];
+        for (int z = 0; z < numZones; ++z)
+        {
+            if (! zonesInUse[z]) { g[z] = 1.0f; continue; }
+            const float gr = mainEnv[z].process (req[(size_t) z]);
+            g[z] = gr > 0.0f ? dbToGain (-gr) : 1.0f;
+            if (z != rba::immersive::lfe || lfeActive)
+            {
+                maxGr = std::max (maxGr, gr);
+                zoneMax[z] = std::max (zoneMax[z], gr);
+            }
+        }
 
         for (int c = 0; c < nc; ++c)
         {
             const float ld = lowDelay[c].process (low[c]);
             const float xd = fullDelay[c].process (x[c]);
-            const float limited = gLow < 1.0f ? g * (xd - (1.0f - gLow) * ld) : g * xd;
-            ch[c][i] = osPad[c].process (p.delta ? xd - limited : limited);
+            const float gc = active[c] ? g[zoneOf[(size_t) c]] : 1.0f;
+            const float gl = zoneOf[(size_t) c] != rba::immersive::lfe ? gLow : 1.0f;
+            const float lim = gl < 1.0f ? gc * (xd - (1.0f - gl) * ld) : gc * xd;
+            ch[c][i] = osPad[c].process (p.delta ? xd - lim : lim);
         }
-        maxGr = std::max (maxGr, gr);
         maxBass = std::max (maxBass, bassGr);
     }
+    for (int z = 0; z < numZones; ++z)
+        zoneLimiterDb[z] = zoneMax[z];
     prevWarmth = warmthTarget; prevKnee = kneeTarget; prevCeiling = ceilTarget; prevBass = bassTarget;
     blockGr = maxGr;
     blockBassGr = maxBass;
@@ -440,7 +536,7 @@ void VertexEngine::guardAndFinish (juce::AudioBuffer<float>& main, int n, const 
 {
     const int nc = juce::jmin (channels, main.getNumChannels());
     const float ceil = dbToGain (juce::jlimit (-24.0f, 0.0f, p.ceilingDb)) * 0.9989f;   // 0.01 dB under the ceiling
-    guardEnv.setRelease ((float) (fs * 0.015), false);
+    for (auto& e : guardEnv) e.setRelease ((float) (fs * 0.015), false);
     outGain.setTargetValue (p.levelMatch && ! p.delta ? dbToGain (-p.inputDb) : 1.0f);
 
     float lsb = 0.0f;
@@ -448,27 +544,52 @@ void VertexEngine::guardAndFinish (juce::AudioBuffer<float>& main, int n, const 
         lsb = 1.0f / (float) (1 << (juce::jlimit (8, 24, p.ditherBits) - 1));
 
     float maxGuard = 0.0f;
-    float* ch[2] = { main.getWritePointer (0), nc > 1 ? main.getWritePointer (1) : nullptr };
+    float* ch[maxCh] {};
+    bool active[maxCh] {};
+    for (int c = 0; c < nc; ++c)
+    {
+        ch[c] = main.getWritePointer (c);
+        active[c] = limited (c, p);
+    }
+    const float link = juce::jlimit (0.0f, 1.0f, p.zoneLink);
+    float zoneGuard[numZones] {};
     for (int i = 0; i < n; ++i)
     {
-        float v[2] {}, req = 0.0f;
+        float v[maxCh];
         // Level Match gain is applied before the guard sees the signal, so it can never push the
-        // output over the ceiling (it used to come after the guard: +12 dB over with Input at -12).
+        // output over the ceiling.
         const float og = outGain.getNextValue();
+        std::array<float, numZones> req {};
         for (int c = 0; c < nc; ++c)
         {
             v[c] = ch[c][i] * og;
+            if (! active[c])
+                continue;
             const float tp = guardTp[c].push (v[c]);
             const float det = p.truePeak ? tp : guardTp[c].samplePeak();
             if (det > ceil)
-                req = std::max (req, gainToDb (det / ceil));
+            {
+                auto& r = req[(size_t) zoneOf[(size_t) c]];
+                r = std::max (r, gainToDb (det / ceil));
+            }
         }
-        const float gr = guardEnv.process (p.delta ? 0.0f : req);
-        const float g = gr > 0.0f ? dbToGain (-gr) : 1.0f;
-        maxGuard = std::max (maxGuard, gr);
+        if (multiZone)
+            rba::immersive::linkZones (req, link, p.processLfe);
+        float g[numZones];
+        for (int z = 0; z < numZones; ++z)
+        {
+            if (! zonesInUse[z]) { g[z] = 1.0f; continue; }
+            const float gr = guardEnv[z].process (p.delta ? 0.0f : req[(size_t) z]);
+            g[z] = gr > 0.0f ? dbToGain (-gr) : 1.0f;
+            if (z != rba::immersive::lfe || p.processLfe)
+            {
+                maxGuard = std::max (maxGuard, gr);
+                zoneGuard[z] = std::max (zoneGuard[z], gr);
+            }
+        }
         for (int c = 0; c < nc; ++c)
         {
-            float y = guardDelay[c].process (v[c]) * g;
+            float y = guardDelay[c].process (v[c]) * (active[c] ? g[zoneOf[(size_t) c]] : 1.0f);
             if (p.delta)
                 y = juce::jlimit (-1.0f, 1.0f, y);
             if (lsb > 0.0f)
@@ -483,6 +604,8 @@ void VertexEngine::guardAndFinish (juce::AudioBuffer<float>& main, int n, const 
             ch[c][i] = y;
         }
     }
+    for (int z = 0; z < numZones; ++z)
+        meters.zoneReductionDb[(size_t) z] = zoneLimiterDb[z] + zoneGuard[z];
     blockGr += maxGuard;
     meters.guardReductionDb = maxGuard;
 }
@@ -492,7 +615,11 @@ void VertexEngine::updateMeters (const juce::AudioBuffer<float>&, const juce::Au
     const int nc = juce::jmin (channels, out.getNumChannels());
     float outPeak = 0.0f;
     for (int c = 0; c < nc; ++c)
-        outPeak = juce::jmax (outPeak, out.getMagnitude (c, 0, n));
+    {
+        const float pk = out.getMagnitude (c, 0, n);
+        outPeak = juce::jmax (outPeak, pk);
+        meters.channelPeak[(size_t) c] = juce::jmax (meters.channelPeak[(size_t) c].load(), pk);
+    }
     meters.outputPeak = juce::jmax (meters.outputPeak.load(), outPeak);
     meters.gainReductionDb = grDb;
     meters.bassReductionDb = bassGrDb;
@@ -505,9 +632,9 @@ void VertexEngine::updateMeters (const juce::AudioBuffer<float>&, const juce::Au
     {
         for (int c = 0; c < nc; ++c)
             tpMax = std::max (tpMax, meterTp[c].push (out.getSample (c, i)));
-        if (nc == 2)
+        if (nc >= 2)
         {
-            const float l = out.getSample (0, i), r = out.getSample (1, i);
+            const float l = out.getSample (active.left, i), r = out.getSample (active.right, i);
             corrLR += (l * r - corrLR) * corrCoeff;
             corrLL += (l * l - corrLL) * corrCoeff;
             corrRR += (r * r - corrRR) * corrCoeff;
@@ -517,7 +644,7 @@ void VertexEngine::updateMeters (const juce::AudioBuffer<float>&, const juce::Au
     if (tpDb > meters.truePeakMaxDb.load())
         meters.truePeakMaxDb = tpDb;
     const float denom = std::sqrt (corrLL * corrRR);
-    meters.correlation = nc == 2 && denom > 1.0e-9f ? juce::jlimit (-1.0f, 1.0f, corrLR / denom) : 1.0f;
+    meters.correlation = nc >= 2 && denom > 1.0e-9f ? juce::jlimit (-1.0f, 1.0f, corrLR / denom) : 1.0f;
 
     // Waveform history: input (into the limiter, after Input), output, gain reduction.
     histIn = juce::jmax (histIn, meters.inputPeak.load());
@@ -551,13 +678,17 @@ void VertexEngine::runAssistant (const juce::AudioBuffer<float>& in, int n)
     for (int i = 0; i < n; ++i)
     {
         float m = 0.0f;
+        int counted = 0;
         for (int c = 0; c < nc; ++c)
         {
+            if (zoneOf[(size_t) c] == rba::immersive::lfe)
+                continue;   // the assistant judges the mix, not the LFE channel
             const float x = in.getSample (c, i);
             m += x;
+            ++counted;
             assistPeak = std::max (assistPeak, std::abs (x));
         }
-        m /= (float) nc;
+        m /= (float) juce::jmax (1, counted);
         const float lo = assistLow.lowpass (m);
         assistLowEnergy += (double) lo * lo;
         e += (double) m * m;

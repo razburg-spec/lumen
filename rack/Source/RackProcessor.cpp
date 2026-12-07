@@ -53,22 +53,32 @@ RackProcessor::RackProcessor()
 
     // Host parameters, unit by unit (new units are only ever appended): the unit's bypass, then
     // every automatable parameter of the unit, under permanent IDs "<unit>_<parameter id>".
+    // Parameters a unit gained later (Immersive, Link) come after all of them, so the host's list
+    // keeps its old order.
+    static const juce::StringArray laterIds { "zoneLink", "processLfe", "linkGroup" };
+    auto addUnitParams = [this] (RackUnit& u, bool later)
+    {
+        for (auto* p : u.getProcessor().getParameters())
+        {
+            auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p);
+            if (withId == nullptr || ! p->isAutomatable() || p->isMetaParameter()
+                || p->getCategory() != juce::AudioProcessorParameter::genericParameter
+                || laterIds.contains (withId->getParameterID()) != later)
+                continue;
+            auto* f = new UnitParameter (u.getKey(), u.getName(), *p, withId->getParameterID());
+            unitParams.push_back (f);
+            addParameter (f);
+        }
+    };
     for (auto& u : units)
     {
         auto* b = new juce::AudioParameterBool (juce::ParameterID { "rack_" + u->getKey() + "_bypass", 1 }, u->getName() + " Bypass", false);
         bypassParams.push_back (b);
         addParameter (b);
-        for (auto* p : u->getProcessor().getParameters())
-        {
-            auto* withId = dynamic_cast<juce::AudioProcessorParameterWithID*> (p);
-            if (withId == nullptr || ! p->isAutomatable() || p->isMetaParameter()
-                || p->getCategory() != juce::AudioProcessorParameter::genericParameter)
-                continue;
-            auto* f = new UnitParameter (u->getKey(), u->getName(), *p, withId->getParameterID());
-            unitParams.push_back (f);
-            addParameter (f);
-        }
+        addUnitParams (*u, false);
     }
+    for (auto& u : units)
+        addUnitParams (*u, true);
 }
 
 RackProcessor::~RackProcessor()
@@ -80,10 +90,10 @@ RackProcessor::~RackProcessor()
 
 bool RackProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 {
+    // Mono, stereo and every speaker layout from 5.0 to 9.1.6 (rba/Immersive.h), same in and out:
+    // every unit runs on the rack's own layout.
     const auto out = layouts.getMainOutputChannelSet();
-    if (out != juce::AudioChannelSet::stereo() && out != juce::AudioChannelSet::mono())
-        return false;
-    return layouts.getMainInputChannelSet() == out;
+    return rba::immersive::isSupported (out) && layouts.getMainInputChannelSet() == out;
 }
 
 void RackProcessor::prepareUnits()
@@ -94,7 +104,13 @@ void RackProcessor::prepareUnits()
     {
         auto& p = units[i]->getProcessor();
         p.setNonRealtime (isNonRealtime());
-        p.setPlayConfigDetails (ch, ch, rate, blockSize);
+        // The unit sees the rack's speaker layout (its own zones, LFE and meters follow it).
+        auto layout = p.getBusesLayout();
+        layout.getChannelSet (true, 0) = getChannelLayoutOfBus (true, 0);
+        layout.getChannelSet (false, 0) = getChannelLayoutOfBus (false, 0);
+        if (! p.setBusesLayout (layout))
+            p.setPlayConfigDetails (ch, ch, rate, blockSize);
+        p.setRateAndBufferSizeDetails (rate, blockSize);
         p.prepareToPlay (rate, blockSize);
         total += p.getLatencySamples();
     }

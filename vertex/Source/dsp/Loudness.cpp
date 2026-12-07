@@ -11,7 +11,8 @@ namespace vtx
     void LoudnessMeter::prepare (double sampleRate, int numChannels)
     {
         fs = sampleRate;
-        channels = juce::jlimit (1, 2, numChannels);
+        channels = juce::jlimit (1, maxChannels, numChannels);
+        weighted = false;
 
         // K-weighting (BS.1770-4) for any sample rate: high shelf (head) + RLB high-pass.
         {
@@ -61,10 +62,21 @@ namespace vtx
         for (int i = 0; i < numSamples; ++i)
         {
             double e = 0.0;
-            for (int c = 0; c < nc; ++c)
+            if (weighted)
             {
-                const double y = highpass[c].process (shelf[c].process ((double) ch[c][i]));
-                e += y * y;   // L and R weigh 1.0
+                for (int c = 0; c < nc; ++c)
+                {
+                    const double y = highpass[c].process (shelf[c].process ((double) ch[c][i]));
+                    e += (double) weights[(size_t) c] * y * y;
+                }
+            }
+            else
+            {
+                for (int c = 0; c < nc; ++c)
+                {
+                    const double y = highpass[c].process (shelf[c].process ((double) ch[c][i]));
+                    e += y * y;   // L and R weigh 1.0
+                }
             }
             if (nc == 1)
                 e *= 2.0;     // a mono track plays on both speakers

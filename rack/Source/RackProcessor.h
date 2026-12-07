@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <rba/GainReductionMeter.h>
+#include <rba/Immersive.h>
 #include "Units.h"
 
 // A unit's own parameter, published to the host under the rack ("gravity_threshold", shown as

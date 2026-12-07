@@ -27,6 +27,19 @@ namespace
         return out;
     }
 
+    rba::ChannelMeterStrip::Style rackMeterStyle()
+    {
+        rba::ChannelMeterStrip::Style s;
+        s.recess = juce::Colour (0xff09090a);
+        s.label = Theme::scale;
+        s.dimLabel = Theme::scale.withAlpha (0.45f);
+        s.title = Theme::legend;
+        s.low = Theme::ledGreen; s.mid = Theme::ledYellow; s.high = Theme::ledRed;
+        s.labelFont = Theme::caps (8.0f, 0.06f);
+        s.titleFont = Theme::font (10.5f);
+        return s;
+    }
+
     juce::String dbText (float db) { return (db >= 0.0f ? "+" : juce::String::fromUTF8 ("\xe2\x88\x92")) + juce::String (std::abs (db), 1); }
 }
 
@@ -48,6 +61,11 @@ GravityView::GravityView (GravityProcessor& p)
       makeup     (p.apvts, ParamID::makeup,     "Makeup"),
       autoGainAttachment (p.apvts, ParamID::autoGain, autoGain),
       releaseModeAttachment (*p.apvts.getParameter (ParamID::releaseMode), [this] (float) { updateReleaseControls(); }),
+      linkWatch  (*p.apvts.getParameter (ParamID::linkGroup), [this] (float) { updateLinkButton(); }),
+      zoneLink   (p.apvts, ParamID::zoneLink,   "Zone Link",   ChromeKnob::Size::small),
+      processLfeAttachment (p.apvts, ParamID::processLfe, processLfe),
+      lfeWatch   (*p.apvts.getParameter (ParamID::processLfe), [this] (float) { updateImmersive(); }),
+      channelMeters (rackMeterStyle()),
       presets (p.apvts, p.history),
       licence (*p.licence),
       licenceBadge (*p.licence, activationStyle())
@@ -91,6 +109,29 @@ GravityView::GravityView (GravityProcessor& p)
     autoRelease.onClick = [this] { setReleaseMode (releaseModeShown == 1 ? 0 : 1); };
     syncRelease.onClick = [this] { setReleaseMode (releaseModeShown == 2 ? 0 : 2); };
     releaseModeAttachment.sendInitialUpdate();
+
+    zoneLink.setScaleLabels ({ "0", "50", "100" });
+    addAndMakeVisible (linkButton);
+    linkButton.setClickingTogglesState (false);
+    linkButton.onClick = [this]
+    {
+        // Step Off -> 1 -> 2 -> 3 -> 4 -> Off.
+        auto* param = processor.apvts.getParameter (ParamID::linkGroup);
+        const int now = juce::roundToInt (rba::currentValue (processor.apvts, ParamID::linkGroup));
+        const int next = (now + 1) % (GainLink::numGroups + 1);
+        param->beginChangeGesture();
+        param->setValueNotifyingHost (param->convertTo0to1 ((float) next));
+        param->endChangeGesture();
+    };
+    linkButton.setTooltip ("Link: compress together with other Gravity instances set to the same group (1 to 4), "
+                           "as if they shared one bus (stems, or an immersive mix spread over several tracks). Click to step Off, 1, 2, 3, 4");
+    linkWatch.sendInitialUpdate();
+    for (auto* c : std::initializer_list<juce::Component*> { &zoneLink, &processLfe, &channelMeters })
+        addChildComponent (c);
+    zoneLink.slider.setTooltip ("Zone Link: how tightly the speaker zones (front, surrounds, tops) compress together.\n"
+                                "100%: one gain for every speaker, the image never moves. 0%: each zone on its own");
+    processLfe.setTooltip ("Process LFE: compress the LFE channel too (as its own zone). Off: the LFE passes untouched");
+    updateImmersive();
 
     // Toolbar
     for (auto* c : std::initializer_list<juce::Component*> { &presets, &undoButton, &redoButton, &resetButton, &helpButton })
@@ -196,6 +237,34 @@ void GravityView::showActivation (bool show)
     activation->setBounds (getLocalBounds());
 }
 
+void GravityView::updateLinkButton()
+{
+    const int g = juce::roundToInt (rba::currentValue (processor.apvts, ParamID::linkGroup));
+    linkButton.setToggleState (g > 0, juce::dontSendNotification);
+    linkButton.setButtonText (g > 0 ? "Link " + juce::String (g) : juce::String ("Link"));
+}
+
+void GravityView::updateImmersive()
+{
+    const auto l = processor.busLayout();
+    const bool imm = l.isImmersive();
+    const bool lfeProcessed = rba::currentValue (processor.apvts, ParamID::processLfe) > 0.5f;
+    if (imm != immersive || l.numChannels != shownLayout.numChannels || l.description != shownLayout.description)
+    {
+        immersive = imm;
+        shownLayout = l;
+        channelMeters.setLayout (l);
+        glueMeter.setVisible (! imm);
+        zoneLink.setVisible (imm);
+        processLfe.setVisible (imm && l.hasLfe());
+        channelMeters.setVisible (imm);
+        resized();
+    }
+    for (int c = 0; c < l.numChannels; ++c)
+        channelMeters.setDimmed (c, l.zone[(size_t) c] == rba::immersive::lfe && ! lfeProcessed);
+    repaint();
+}
+
 void GravityView::poll()
 {
     auto& m = processor.meters();
@@ -207,10 +276,38 @@ void GravityView::poll()
     glueMeter.setValue ((glue - juce::jmax (0.0f, punch)) / 4.0f);
     glueMeter.setReadout ("glue " + dbText (glue) + " dB   transients " + dbText (-punch) + " dB");
 
+    juce::StringArray readout;
+    if (immersive)
+    {
+        // Gain reduction per zone under the needle; the glue reading moves into the channel window.
+        const char* names[] = { "F", "S", "T", "LFE" };
+        const bool lfeOn = rba::currentValue (processor.apvts, ParamID::processLfe) > 0.5f;
+        for (int z = 0; z < rba::immersive::numZones; ++z)
+            if (shownLayout.hasZone (z) && (z != rba::immersive::lfe || lfeOn))
+            {
+                auto& shown = zoneShown[(size_t) z];
+                shown = juce::jmax (m.zoneGrDb[(size_t) z].exchange (0.0f), shown - 0.25f);
+                readout.add (juce::String (names[z]) + " " + juce::String (shown, 1));
+            }
+        channelMeters.setTitle (shownLayout.description + juce::String::fromUTF8 ("  \xc2\xb7  glue ") + dbText (glue)
+                                + "  transients " + dbText (-punch));
+        float peaks[rba::immersive::maxChannels];
+        for (int c = 0; c < shownLayout.numChannels; ++c)
+            peaks[c] = m.channelPeak[(size_t) c].exchange (0.0f);
+        channelMeters.setLevels (peaks, shownLayout.numChannels);
+    }
     if (rba::currentValue (processor.apvts, ParamID::autoGain) > 0.5f)
-        grMeter.setReadout ("auto gain " + dbText (m.autoGainDb.load()) + " dB");
-    else
-        grMeter.setReadout ({});
+        readout.add ("auto gain " + dbText (m.autoGainDb.load()) + " dB");
+    const int group = juce::roundToInt (rba::currentValue (processor.apvts, ParamID::linkGroup));
+    if (group > 0)
+    {
+        const int others = m.linkMembers.load();
+        readout.add (others == 0 ? juce::String ("link " + juce::String (group) + ": alone")
+                                 : "link " + juce::String (group) + ": +" + juce::String (others));
+    }
+    grMeter.setReadout (readout.joinIntoString ("   "));
+    if (processor.getTotalNumOutputChannels() != shownLayout.numChannels)
+        updateImmersive();   // the host changed the track's format
 }
 
 void GravityView::paint (juce::Graphics& g)
@@ -250,7 +347,7 @@ void GravityView::paint (juce::Graphics& g)
         g.drawText ("PRO PARTNER PACK", badge, juce::Justification::centred, false);
     }
 
-    Rack::paintSectionTitle (g, glueSection.toFloat(), "Glue Meter");
+    Rack::paintSectionTitle (g, glueSection.toFloat(), immersive ? "Channels & Glue" : "Glue Meter");
     Rack::paintSectionTitle (g, compSection.toFloat(), "Compressor");
     Rack::paintSectionTitle (g, detSection.toFloat(), "Detector");
     Rack::paintSectionTitle (g, colourSection.toFloat(), "Color");
@@ -264,7 +361,7 @@ void GravityView::paint (juce::Graphics& g)
         g.drawText ("GRAVITY", s.removeFromTop (28.0f), juce::Justification::centredLeft, false);
         g.setColour (Theme::scale);
         g.setFont (Theme::caps (9.0f, 0.22f));
-        g.drawText ("STEREO BUS COMPRESSOR", s.removeFromTop (14.0f), juce::Justification::centredLeft, false);
+        g.drawText (immersive ? "IMMERSIVE BUS COMPRESSOR" : "STEREO BUS COMPRESSOR", s.removeFromTop (14.0f), juce::Justification::centredLeft, false);
         const int m = juce::roundToInt (rba::currentValue (processor.apvts, ParamID::mode));
         g.setColour (Theme::amberInk.withAlpha (0.9f));
         g.setFont (Theme::font (11.0f));
@@ -337,10 +434,23 @@ void GravityView::resized()
         auto gsec = glueSection.reduced (16, 0).withTrimmedTop (30).withTrimmedBottom (12);
         glueMeter.setBounds (gsec.removeFromTop (118).withSizeKeepingCentre (230, 118));
         gsec.removeFromTop (8);
-        auto row = gsec.withSizeKeepingCentre (220, gsec.getHeight());
-        topology.setBounds (row.removeFromLeft (100).withSizeKeepingCentre (100, 92));
-        row.removeFromLeft (20);
-        extKey.setBounds (row.removeFromLeft (100).withSizeKeepingCentre (70, 58));
+        if (immersive)
+        {
+            // Channel bars inside the Glue Meter window; Zone Link and LFE join the row.
+            channelMeters.setBounds (glueMeter.getBounds().reduced (8, 6));
+            auto row = gsec;
+            topology.setBounds (row.removeFromLeft (92).withSizeKeepingCentre (92, 92));
+            zoneLink.setBounds (row.removeFromLeft (84).withSizeKeepingCentre (84, 96).translated (0, -4));
+            processLfe.setBounds (row.removeFromLeft (58).withSizeKeepingCentre (54, 58));
+            extKey.setBounds (row.withSizeKeepingCentre (64, 58));
+        }
+        else
+        {
+            auto row = gsec.withSizeKeepingCentre (220, gsec.getHeight());
+            topology.setBounds (row.removeFromLeft (100).withSizeKeepingCentre (100, 92));
+            row.removeFromLeft (20);
+            extKey.setBounds (row.removeFromLeft (100).withSizeKeepingCentre (70, 58));
+        }
     }
 
     // Bottom row: compressor | detector | color | output.
@@ -377,6 +487,7 @@ void GravityView::resized()
         syncRelease.setBounds (rel.getCentreX() + 2, buttonY - 8, 48, 54);
     }
     autoGain.setBounds (makeup.getBounds().getCentreX() - 34, buttonY - 8, 68, 54);
+    linkButton.setBounds (mix.getBounds().getCentreX() - 34, buttonY - 8, 68, 54);
     repaint();
 }
 

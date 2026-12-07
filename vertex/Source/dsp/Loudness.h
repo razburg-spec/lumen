@@ -78,6 +78,15 @@ namespace vtx
         void prepare (double sampleRate, int numChannels);
         void reset();
         void process (const float* const* ch, int numChannels, int numSamples);
+        // Per-channel BS.1770 weights (1.41 surrounds, 0 LFE) for more than two channels.
+        // Mono and stereo keep the default (1.0, and a mono track counted on both speakers).
+        void setWeights (const float* w, int numChannels)
+        {
+            for (int c = 0; c < maxChannels; ++c)
+                weights[(size_t) c] = c < numChannels ? w[c] : 0.0f;
+            weighted = true;
+        }
+        static constexpr int maxChannels = 16;
 
         // LUFS (or -100 when there is nothing to show). Safe to call from any thread.
         float momentary() const    { return mom.load(); }
@@ -94,7 +103,9 @@ namespace vtx
 
         double fs = 48000.0;
         int channels = 2;
-        Biquad shelf[2], highpass[2];
+        Biquad shelf[maxChannels], highpass[maxChannels];
+        std::array<float, maxChannels> weights {};
+        bool weighted = false;
         int subLen = 4800, subPos = 0;
         double subSum = 0.0;
 

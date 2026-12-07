@@ -24,6 +24,8 @@ namespace ParamID
     inline constexpr auto lock       = "lock";       // final sample-peak guard at the ceiling
     inline constexpr auto delta      = "delta";      // listen to what the clipper removes
     inline constexpr auto levelMatch = "levelMatch"; // take the Drive back out for listening
+    inline constexpr auto zoneLink   = "zoneLink";   // Immersive: % how tightly the speaker zones clip together
+    inline constexpr auto processLfe = "processLfe"; // Immersive: clip the LFE too (off = untouched)
 }
 
 namespace Choices

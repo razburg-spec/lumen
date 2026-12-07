@@ -16,6 +16,14 @@ namespace rba::EditorSize
     // of the screen width, never taller than 90% of the screen height.
     constexpr float defaultWidthShare = 0.62f, maxHeightShare = 0.90f;
 
+    // A few plug-ins open a little smaller than the shared default (Raz 2026-12-07: Chroma about 12%
+    // smaller). Only the first opening uses this; a size the user chose is always kept.
+    inline float widthShareFor (const juce::String& key)
+    {
+        if (key.startsWith ("Chroma")) return defaultWidthShare * 0.88f;
+        return defaultWidthShare;
+    }
+
     // Saved sizes are kept apart per plug-in format: Pro Tools on Windows measures an AAX window in
     // physical pixels, other hosts in scaled ones, so one number cannot serve both. Each plug-in
     // binary is one format, so the suffix is set once, by initialScale().
@@ -67,7 +75,7 @@ namespace rba::EditorSize
         formatSuffix() = wrapper == juce::AudioProcessor::wrapperType_AAX ? "AAX" : "";
         const bool physical = unitsArePhysicalPixels (wrapper);
         const float whole = fitScale (designW, designH, 1.0f, 0.95f, physical);   // never larger than the screen
-        float s = fitScale (designW, designH, defaultWidthShare, maxHeightShare, physical);
+        float s = fitScale (designW, designH, widthShareFor (key), maxHeightShare, physical);
         if (auto f = settingsFile())
             if (f->containsKey (key + formatSuffix() + "Scale2"))
                 s = (float) f->getDoubleValue (key + formatSuffix() + "Scale2", s);
@@ -101,7 +109,7 @@ namespace rba::EditorSize
     // size with the real size of the monitor it is on (on Windows read from Windows itself, so whatever
     // a host does with display scaling cancels out) and resize it if it came out too small or too big.
     // A first opening goes to about 62% of the monitor's width (at most 90% of its height); a size
-    // the user chose is kept unless it is unreadably small (under 35% of the width).
+    // the user chose is always kept (only shrunk if it no longer fits on the screen).
     // Call once from the editor's constructor, after its first setSize().
     class OnScreenCheck : private juce::Timer, private juce::ComponentListener
     {
@@ -150,8 +158,11 @@ namespace rba::EditorSize
             const bool saved = hasSavedSize (key);
             // Wanted: 62% of the width, but never more than 90% of the height (a tall plug-in on a
             // laptop screen is limited by the height).
-            const float factor = juce::jmin (defaultWidthShare / widthShare, maxHeightShare / juce::jmax (heightShare, 0.01f));
-            const bool fix = saved ? (widthShare < 0.35f || heightShare > 0.97f) : (factor > 1.08f || factor < 0.95f);
+            const float factor = juce::jmin (widthShareFor (key) / widthShare, maxHeightShare / juce::jmax (heightShare, 0.01f));
+            // A size the user chose is never enlarged, even at the plug-in's minimum size (Raz
+            // 2026-12-07: shrinking to the minimum used to jump back to the default on reopening);
+            // it is only shrunk if it no longer fits on this screen.
+            const bool fix = saved ? (heightShare > 0.97f && factor < 1.0f) : (factor > 1.08f || factor < 0.95f);
             if (fix)
             {
                 const int w = juce::roundToInt ((float) editor->getWidth() * factor), h = juce::roundToInt ((float) editor->getHeight() * factor);

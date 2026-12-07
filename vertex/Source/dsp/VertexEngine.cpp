@@ -46,6 +46,27 @@ void VertexEngine::prepare (double sampleRate, int maxBlockSize, int numChannels
     assistMeter.prepare (fs, channels);
     assistLow.set (120.0f, fs);
     histPeriod = juce::jmax (1, (int) std::round (fs * 0.02));
+
+    // Grow every delay line and envelope to its largest size now (5 ms lookahead at 32x, the longest
+    // Bass Protect split), so changing a setting later never allocates memory on the audio thread.
+    for (const bool linear : { true, false })
+    {
+        Params big;
+        big.lookaheadMs = 5.0f;
+        big.linearPhase = linear;
+        big.oversamplingStages = 4;
+        big.renderStages = maxStages;
+        big.offline = true;
+        configured = false;
+        configure (big);
+    }
+    for (int c = 0; c < 2; ++c)
+    {
+        const int factor = 1 << maxStages;
+        boxSplit[c].setLength (vtx::BoxLowpass3::lengthFor (fs * factor, 60.0f));
+        splitLowDelay[c].setLength (splitDelayBase * factor);
+    }
+    bassHz = -1.0f;
     configured = false;
     reset();
 }
@@ -431,9 +452,12 @@ void VertexEngine::guardAndFinish (juce::AudioBuffer<float>& main, int n, const 
     for (int i = 0; i < n; ++i)
     {
         float v[2] {}, req = 0.0f;
+        // Level Match gain is applied before the guard sees the signal, so it can never push the
+        // output over the ceiling (it used to come after the guard: +12 dB over with Input at -12).
+        const float og = outGain.getNextValue();
         for (int c = 0; c < nc; ++c)
         {
-            v[c] = ch[c][i];
+            v[c] = ch[c][i] * og;
             const float tp = guardTp[c].push (v[c]);
             const float det = p.truePeak ? tp : guardTp[c].samplePeak();
             if (det > ceil)
@@ -442,10 +466,9 @@ void VertexEngine::guardAndFinish (juce::AudioBuffer<float>& main, int n, const 
         const float gr = guardEnv.process (p.delta ? 0.0f : req);
         const float g = gr > 0.0f ? dbToGain (-gr) : 1.0f;
         maxGuard = std::max (maxGuard, gr);
-        const float og = outGain.getNextValue();
         for (int c = 0; c < nc; ++c)
         {
-            float y = guardDelay[c].process (v[c]) * g * og;
+            float y = guardDelay[c].process (v[c]) * g;
             if (p.delta)
                 y = juce::jlimit (-1.0f, 1.0f, y);
             if (lsb > 0.0f)

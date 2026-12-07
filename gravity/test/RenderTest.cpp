@@ -380,13 +380,20 @@ int main()
             run (e, out, p);
             return out;
         };
+        // The latency the engine reports for a setting (the dry path is aligned with the oversampled Color path).
+        auto latencyOf = [&] (const GravityEngine::Params& p, const imm::Layout& l)
+        {
+            GravityEngine e; e.setLayout (l); e.prepare (fs, block, l.numChannels);
+            return e.latencyFor (p);
+        };
         auto p = comp (GravityModes::diode, -24.0f, 4.0f);
         p.color = 0.4f; p.makeupDb = 4.0f; p.mix = 0.8f;
         auto out = renderImm (in, p, layout);
+        const int pLat = latencyOf (p, layout);
         float lfeDiff = 0.0f;
         for (int i = 0; i < out.getNumSamples(); ++i)
-            lfeDiff = std::max (lfeDiff, std::abs (out.getSample (lfeCh, i) - in.getSample (lfeCh, i)));
-        check (lfeDiff == 0.0f && finite (out), "7.1.4: LFE passes bit-exact (Color, Mix, Makeup too)", lfeDiff);
+            lfeDiff = std::max (lfeDiff, std::abs (out.getSample (lfeCh, i) - (i >= pLat ? in.getSample (lfeCh, i - pLat) : 0.0f)));
+        check (lfeDiff == 0.0f && finite (out), "7.1.4: LFE passes bit-exact, delayed by the latency (Color, Mix, Makeup too)", lfeDiff);
         auto p2 = p; p2.makeupDb = 0.0f; p2.color = 0.0f; p2.mix = 1.0f;
         auto o1 = renderImm (in, p2, layout);
         double drop = 1.0e9;   // the least-compressed speaker
@@ -422,10 +429,11 @@ int main()
             auto r = comp (GravityModes::digital, -24.0f, 4.0f);
             r.zoneLink = link;
             auto o = renderImm (b, r, layout);
+            const int l = latencyOf (r, layout);
             double e = 0.0, ref = 0.0;
-            for (int i = 9600; i < b.getNumSamples(); ++i)
+            for (int i = 9600; i < b.getNumSamples() - l; ++i)
             {
-                const double d = o.getSample (layout.left, i) - b.getSample (layout.left, i);
+                const double d = o.getSample (layout.left, i + l) - b.getSample (layout.left, i);
                 e += d * d; ref += (double) b.getSample (layout.left, i) * b.getSample (layout.left, i);
             }
             return 10.0 * std::log10 (e / ref + 1e-20);

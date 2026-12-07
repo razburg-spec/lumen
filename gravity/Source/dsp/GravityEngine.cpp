@@ -101,6 +101,8 @@ void GravityEngine::reset()
     linkEnv = linkTarget = 0.0f;
     for (auto& r : alignRing) std::fill (std::begin (r), std::end (r), 0.0f);
     alignPos = 0;
+    std::fill (std::begin (lfeRing), std::end (lfeRing), 0.0f);
+    lfePos = 0;
     for (auto& h : hpf) h.reset();
     for (auto& h : modeHpf) h.reset();
     lastHpf = lastModeHpf = -1.0f;
@@ -498,7 +500,18 @@ void GravityEngine::processChunk (juce::AudioBuffer<float>& main, const juce::Au
     }
 
     if (lfeAsideNow)
-        juce::FloatVectorOperations::copy (ch[zoneCh[(size_t) lfeZone][0]], lfeAside.getReadPointer (0), n);
+    {
+        // The LFE skips the processing but not the latency: delay it like every other speaker.
+        const int lat = latencyFor (p);
+        const float* src = lfeAside.getReadPointer (0);
+        float* dst = ch[zoneCh[(size_t) lfeZone][0]];
+        for (int i = 0; i < n; ++i)
+        {
+            lfeRing[lfePos] = src[i];
+            dst[i] = lfeRing[(lfePos - lat + alignSize) % alignSize];
+            lfePos = (lfePos + 1) % alignSize;
+        }
+    }
 
     float outPeak = 0.0f;
     for (int c = 0; c < numCh; ++c)

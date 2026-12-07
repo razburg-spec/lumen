@@ -158,6 +158,8 @@ private:
     static constexpr int alignSize = 64;
     float alignRing[maxCh][alignSize] {};
     int alignPos = 0;
+    float lfeRing[alignSize] {};   // the untouched LFE, delayed by the same latency as the other speakers
+    int lfePos = 0;
     void alignInPlace (float* const* ch, int numCh, int n, int latency);
 
     // Glue / punch analysis (input and output measured the same way)

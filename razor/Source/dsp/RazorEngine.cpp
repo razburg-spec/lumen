@@ -567,10 +567,12 @@ void RazorEngine::finish (juce::AudioBuffer<float>& main, int nc, int n, const P
     for (int i = 0; i < n; ++i)
     {
         float v[maxCh] {}, req = 0.0f;
+        // Level Match before the Lock guard, so with Lock on it can never lift the output over the ceiling.
+        const float og = outGain.getNextValue();
         std::array<float, numZones> zreq {};
         for (int c = 0; c < nc; ++c)
         {
-            v[c] = main.getSample (c, i);
+            v[c] = main.getSample (c, i) * og;
             if (guard && std::abs (v[c]) > ceil && clipped (c, p))
             {
                 const float r = gainToDb (std::abs (v[c]) / ceil) + 0.002f;
@@ -595,7 +597,6 @@ void RazorEngine::finish (juce::AudioBuffer<float>& main, int nc, int n, const P
             const float gr = guardEnv.process (req);
             gn = gr > 0.0f ? dbToGain (-gr) : 1.0f;
         }
-        const float og = outGain.getNextValue();
         for (int c = 0; c < nc; ++c)
         {
             float y = guardDelay[c].process (v[c]);
@@ -604,7 +605,6 @@ void RazorEngine::finish (juce::AudioBuffer<float>& main, int nc, int n, const P
                 y = juce::jlimit (-1.0f, 1.0f, y);
             else if (guard && clipped (c, p))
                 y = juce::jlimit (-ceil, ceil, y * g);   // the clamp only catches rounding
-            y *= og;
             outPeak = std::max (outPeak, std::abs (y));
             chPeak[c] = std::max (chPeak[c], std::abs (y));
             main.setSample (c, i, y);

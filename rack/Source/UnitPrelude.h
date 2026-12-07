@@ -28,6 +28,8 @@
 #include <rba/ParamValue.h>
 #include <rba/Immersive.h>
 #include <rba/ChannelMeters.h>
+#include <rba/HostBypass.h>
+#include <rba/SwitchFade.h>
 #include <BinaryData.h>
 #include "GravityBinaryData.h"
 #include "VertexBinaryData.h"

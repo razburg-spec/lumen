@@ -171,15 +171,19 @@ namespace
 
 int main()
 {
-    // 1. Defaults are bit-exact.
+    // 1. Defaults are bit-exact: the input, delayed by exactly the latency the engine reports
+    //    (the dry path is aligned with the oversampled Color path, so a Color move never shifts time).
     {
         GravityEngine e; e.prepare (fs, block, 2);
         auto in = drums (2.0), buf = in;
-        run (e, buf, GravityEngine::Params {});
+        const GravityEngine::Params defaults {};
+        const int lat = e.latencyFor (defaults);
+        run (e, buf, defaults);
         float maxDiff = 0.0f;
         for (int c = 0; c < 2; ++c)
-            for (int i = 0; i < in.getNumSamples(); ++i) maxDiff = juce::jmax (maxDiff, std::abs (in.getSample (c, i) - buf.getSample (c, i)));
-        check (maxDiff == 0.0f, "defaults: output identical to input", maxDiff);
+            for (int i = 0; i < in.getNumSamples(); ++i)
+                maxDiff = juce::jmax (maxDiff, std::abs ((i >= lat ? in.getSample (c, i - lat) : 0.0f) - buf.getSample (c, i)));
+        check (maxDiff == 0.0f, "defaults: output identical to input (after the reported latency)", maxDiff);
     }
 
     // 2. Static curve, feed-forward: -10 dBFS peak sine, threshold -20, 4:1 -> about 7.5 dB GR.

@@ -484,9 +484,9 @@ MatteEditor::MatteEditor (MatteProcessor& p)
     if (auto* c = getConstrainer())
         c->setFixedAspectRatio (aspect);
     // Opening size follows the shared rule for all plug-ins (rba/EditorSize.h); the size the user last
-    // set always wins. Key "Matte2" so a size saved by the first test build does not hide the default.
-    openScale = rba::EditorSize::initialScale ("Matte2", MatteView::designWidth, MatteView::designHeight, 0.5f, 3.0f, p.wrapperType);
-    rba::EditorSize::OnScreenCheck::attach (*this, "Matte2");
+    // set always wins. Key "Matte3": builds up to 0.1.0 saved the half-size minimum by mistake, so that value is dropped.
+    openScale = rba::EditorSize::initialScale ("Matte3", MatteView::designWidth, MatteView::designHeight, 0.5f, 3.0f, p.wrapperType);
+    rba::EditorSize::OnScreenCheck::attach (*this, "Matte3");
     setSize (juce::roundToInt (MatteView::designWidth * openScale), juce::roundToInt (MatteView::designHeight * openScale));
 
     startTimerHz (60);
@@ -496,7 +496,7 @@ MatteEditor::~MatteEditor()
 {
     const float s = (float) getWidth() / (float) MatteView::designWidth;
     if (openScale > 0.0f && std::abs (s - openScale) > 0.01f)
-        rba::EditorSize::rememberScale ("Matte2", s);
+        rba::EditorSize::rememberScale ("Matte3", s);
     view.setLookAndFeel (nullptr);
 }
 
@@ -507,5 +507,5 @@ void MatteEditor::resized()
     // Not while constructing: setResizeLimits() first resizes to the minimum, which must not be saved
     // (it used to be, so Matte always reopened at half size).
     if (openScale > 0.0f && scale > 0.0f && std::abs (scale - openScale) > 0.01f)
-        rba::EditorSize::rememberScaleSoon ("Matte2", scale);
+        rba::EditorSize::rememberScaleSoon ("Matte3", scale);
 }

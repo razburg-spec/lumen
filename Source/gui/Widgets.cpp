@@ -16,11 +16,20 @@ Knob::Knob (APVTS& state, const juce::String& paramID, const juce::String& title
     slider.setColour (juce::Slider::rotarySliderFillColourId, accent);
     slider.getProperties().set ("bipolar", bipolar);
     slider.setMouseDragSensitivity (200);
-    slider.setVelocityModeParameters (0.35, 1, 0.0, true, juce::ModifierKeys::ctrlAltCommandModifiers);
     addAndMakeVisible (slider);
 
     attachment = std::make_unique<APVTS::SliderAttachment> (state, paramID, slider);
-    slider.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
+    slider.setParameter (param);
+    slider.textForEntry = [this] { return valueText(); };
+    slider.styleEntry = [this] (juce::TextEditor& ed)
+    {
+        ed.setFont (Theme::font (13.0f, true));
+        ed.setColour (juce::TextEditor::backgroundColourId, Theme::raised);
+        ed.setColour (juce::TextEditor::textColourId, Theme::text);
+        ed.setColour (juce::TextEditor::outlineColourId, accent);
+        ed.setColour (juce::TextEditor::focusedOutlineColourId, accent);
+        ed.setColour (juce::TextEditor::highlightColourId, accent.withAlpha (0.35f));
+    };
     slider.onValueChange = [this] { repaint(); };
     slider.addMouseListener (this, false);
 }

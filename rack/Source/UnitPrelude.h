@@ -26,6 +26,8 @@
 #include <rba/UpdateBanner.h>
 #include <rba/EditorSize.h>
 #include <rba/ParamValue.h>
+#include <rba/HostBypass.h>
+#include <rba/SwitchFade.h>
 #include <BinaryData.h>
 #include "GravityBinaryData.h"
 #include "VertexBinaryData.h"

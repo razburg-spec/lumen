@@ -233,14 +233,15 @@ namespace
         return hz >= 1000.0f ? juce::String (hz / 1000.0f, hz >= 10000.0f ? 1 : 2) + " kHz" : juce::String (juce::roundToInt (hz)) + " Hz";
     }
 
-    // "1.5k", "1500", "1.5 kHz", "250 Hz"
+    // "1.5k", "1500", "1.5 kHz", "250 Hz", and notes: "A4", "C#2", "C#2+13" (cents)
     float parseHz (juce::String t)
     {
-        t = t.trim().toLowerCase().removeCharacters (" ").replace ("hz", "");
-        const bool k = t.endsWithChar ('k');
-        const float v = t.getFloatValue();
-        return k ? v * 1000.0f : v;
+        const float hz = rba::parseHz (t);
+        return hz > 0.0f ? hz : t.getFloatValue();
     }
+
+    // Copy / paste of bands through the system clipboard (works between Prism instances).
+    constexpr auto clipboardTag = "RBA-Prism-Bands 1";
 }
 
 // Inline text box for typing a value; Tab / Shift-Tab step through the fields.
@@ -770,6 +771,100 @@ EqDisplay::PointHit EqDisplay::pointAt (juce::Point<float> p) const
     return {};
 }
 
+float EqDisplay::bandDbAt (int b, float hz) const
+{
+    const auto& bp = params.bands[(size_t) b];
+    if (! bp.on)
+        return 0.0f;
+    const double sr = processor.getEngineSampleRate();
+    const double w = 2.0 * PrismFilters::pi * hz / sr;
+    if (w >= PrismFilters::pi)
+        return 0.0f;
+    return (float) juce::Decibels::gainToDecibels (PrismEngine::design (b, bp, params.mode, sr).magnitude (w), -60.0);
+}
+
+int EqDisplay::bandAreaAt (juce::Point<float> p) const
+{
+    // The colored area of a band: between the 0 dB line and that band's own curve.
+    if (! plot().contains (p))
+        return -1;
+    const float hz = freqForX (p.x);
+    const float zeroY = yForGain (0.0f);
+    int best = -1;
+    float bestDb = 0.3f;
+    for (int b = 0; b < Band::numBands; ++b)
+    {
+        const float db = bandDbAt (b, hz);
+        const float y = yForGain (juce::jlimit (-40.0f, 40.0f, db));
+        if (std::abs (db) > bestDb && p.y >= juce::jmin (y, zeroY) - 6.0f && p.y <= juce::jmax (y, zeroY) + 6.0f)
+        {
+            best = b;
+            bestDb = std::abs (db);
+        }
+    }
+    return best;
+}
+
+bool EqDisplay::isOnCurve (juce::Point<float> p) const
+{
+    if (! plot().contains (p))
+        return false;
+    const float hz = freqForX (p.x);
+    float total = 0.0f;
+    for (int b = 0; b < Band::numBands; ++b)
+        total += bandDbAt (b, hz);
+    return std::abs (p.y - yForGain (juce::jlimit (-40.0f, 40.0f, total))) < 6.0f;
+}
+
+juce::String EqDisplay::bandsToText (juce::uint32 mask) const
+{
+    juce::String t (clipboardTag);
+    for (int b = 0; b < Band::numBands; ++b)
+        if (mask >> b & 1u)
+        {
+            const auto& bp = params.bands[(size_t) b];
+            t << "\n" << b << " " << (bp.on ? 1 : 0) << " " << bp.freq << " " << bp.gainDb << " " << bp.q << " " << bp.type << " " << bp.slope;
+        }
+    return t;
+}
+
+std::vector<std::pair<int, PrismEngine::BandParams>> EqDisplay::clipboardBands()
+{
+    std::vector<std::pair<int, PrismEngine::BandParams>> out;
+    const auto lines = juce::StringArray::fromLines (juce::SystemClipboard::getTextFromClipboard());
+    if (lines.isEmpty() || lines[0].trim() != clipboardTag)
+        return out;
+    for (int i = 1; i < lines.size(); ++i)
+    {
+        const auto f = juce::StringArray::fromTokens (lines[i], " ", "");
+        if (f.size() < 7) continue;
+        const int b = f[0].getIntValue();
+        if (b < 0 || b >= Band::numBands) continue;
+        PrismEngine::BandParams bp;
+        bp.on = f[1].getIntValue() != 0;
+        bp.freq = juce::jlimit (20.0f, 20000.0f, f[2].getFloatValue());
+        bp.gainDb = juce::jlimit (-18.0f, 18.0f, f[3].getFloatValue());
+        bp.q = juce::jlimit (0.1f, 18.0f, f[4].getFloatValue());
+        bp.type = juce::jlimit (0, 1, f[5].getIntValue());
+        bp.slope = juce::jlimit (0, 3, f[6].getIntValue());
+        out.emplace_back (b, bp);
+    }
+    return out;
+}
+
+void EqDisplay::applyBand (int b, const PrismEngine::BandParams& bp)
+{
+    setAsStep (Band::id (b, ParamID::freq), bp.freq);
+    setAsStep (Band::id (b, ParamID::gain), bp.gainDb);
+    setAsStep (Band::id (b, ParamID::q), bp.q);
+    if (Band::isEdge (b))
+    {
+        setAsStep (Band::id (b, ParamID::type), (float) bp.type);
+        setAsStep (Band::id (b, ParamID::slope), (float) bp.slope);
+    }
+    setAsStep (Band::id (b, ParamID::on), bp.on ? 1.0f : 0.0f);
+}
+
 void EqDisplay::beginGestures()
 {
     gestureBands = selection;
@@ -814,24 +909,45 @@ void EqDisplay::resetBand (int band)
     });
 }
 
-void EqDisplay::createBandAt (juce::Point<float> pos)
+int EqDisplay::createBandAt (juce::Point<float> pos, bool onlyBandsThatAreOff)
 {
     // Prism has six fixed bands: "adding" one brings the nearest band that is off (or else the
     // nearest bell) to that spot, at that frequency and gain.
     const float hz = freqForX (pos.x);
+
+    // At the far left / right: the Low Cut / High Cut, if that band is off.
+    for (int edge : { Band::low, Band::high })
+    {
+        const bool atEdge = edge == Band::low ? hz < 30.0f : hz > 15000.0f;
+        if (atEdge && ! params.bands[(size_t) edge].on)
+        {
+            processor.history.performAsOneStep ([&]
+            {
+                setAsStep (Band::id (edge, ParamID::type), 0.0f);
+                setAsStep (Band::id (edge, ParamID::freq), hz);
+                setAsStep (Band::id (edge, ParamID::on), 1.0f);
+            });
+            params = processor.currentParams();
+            createdBand = edge;
+            createdAt = juce::Time::getMillisecondCounter();
+            selectOnly (edge);
+            return edge;
+        }
+    }
+
     int best = -1;
     float bestDist = 1.0e9f;
-    for (int pass = 0; pass < 2 && best < 0; ++pass)
+    for (int pass = 0; pass < (onlyBandsThatAreOff ? 1 : 2) && best < 0; ++pass)
         for (int b = 0; b < Band::numBands; ++b)
         {
             const auto& band = params.bands[(size_t) b];
-            if (pass == 0 && band.on) continue;
+            if (pass == 0 && band.on && std::abs (band.gainDb) > 0.05f) continue;   // first: bands that are off or flat
             if (isCut (b)) continue;
             const float d = std::abs (std::log2 (band.freq / hz));
             if (d < bestDist) { bestDist = d; best = b; }
         }
     if (best < 0)
-        return;
+        return -1;
     processor.history.performAsOneStep ([&]
     {
         setAsStep (Band::id (best, ParamID::freq), hz);
@@ -842,6 +958,7 @@ void EqDisplay::createBandAt (juce::Point<float> pos)
     createdBand = best;
     createdAt = juce::Time::getMillisecondCounter();
     selectOnly (best);
+    return best;
 }
 
 void EqDisplay::rebaseline (juce::Point<float> origin)
@@ -1009,6 +1126,26 @@ void EqDisplay::mouseDown (const juce::MouseEvent& e)
         showBackgroundMenu();
         return;
     }
+    if (! alt && ! cmd && isOnCurve (e.position))
+    {
+        // Click on the overall curve and drag up or down: a new band, right there.
+        const int b = createBandAt (e.position, true);
+        if (b >= 0)
+        {
+            wasSelected = true;
+            dragging = b;
+            dragSide = 0;
+            dragMode = DragMode::move;
+            dragQ = false;
+            dragFine = shift;
+            axisLock = 0;
+            startBands = params.bands;
+            dragTurnedOn = true;
+            moved = true;
+            beginGestures();
+            return;
+        }
+    }
     if (cmd && selection != 0)
     {
         createBandAt (e.position);         // Cmd/Ctrl-click on the background adds a band
@@ -1118,6 +1255,12 @@ void EqDisplay::mouseDrag (const juce::MouseEvent& e)
         const float gainDelta = gainForY (y0 + delta.y) - gainForY (y0);
         const float qFactor = std::pow (2.0f, -delta.y / 60.0f);   // up = narrower / more resonant
 
+        // Several bands: their gains scale together (a +6 dB band moves twice as far as a +3 dB one).
+        const bool several = (selection & (selection - 1u)) != 0;
+        const float leadGain = lead.gainDb;
+        const bool relative = several && ! isCut (dragging) && std::abs (leadGain) >= 0.5f;
+        const float gainScale = relative ? juce::jlimit (-18.0f, 18.0f, leadGain + gainDelta) / leadGain : 1.0f;
+
         for (int b = 0; b < Band::numBands; ++b)
         {
             if (! isSelected (b)) continue;
@@ -1132,7 +1275,7 @@ void EqDisplay::mouseDrag (const juce::MouseEvent& e)
             if (isCut (b))
                 setParam (Band::id (b, ParamID::q), juce::jlimit (0.1f, 18.0f, s.q * qFactor));   // a cut has no gain: up/down = resonance
             else
-                setParam (Band::id (b, ParamID::gain), juce::jlimit (-18.0f, 18.0f, s.gainDb + gainDelta));
+                setParam (Band::id (b, ParamID::gain), juce::jlimit (-18.0f, 18.0f, relative ? s.gainDb * gainScale : s.gainDb + gainDelta));
         }
     }
     params = processor.currentParams();
@@ -1212,11 +1355,14 @@ void EqDisplay::mouseDoubleClick (const juce::MouseEvent& e)
 
 void EqDisplay::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWheelDetails& wheel)
 {
-    int n = nodeAt (e.position);
+    int n = dragging >= 0 ? dragging : nodeAt (e.position);
     if (n < 0 && bubbleBand >= 0 && bubbleBox (bubbleBand).contains (e.position))
         n = bubbleBand;
     if (n < 0)
+        n = bandAreaAt (e.position);   // anywhere over the band's colored area
+    if (n < 0)
         return;
+    const bool duringDrag = dragging >= 0 && dragMode == DragMode::move;
 
     const float step = (wheel.deltaY + wheel.deltaX) * (wheel.isReversed ? -1.0f : 1.0f);
     const bool fine = e.mods.isShiftDown();
@@ -1253,12 +1399,18 @@ void EqDisplay::mouseWheelMove (const juce::MouseEvent& e, const juce::MouseWhee
                 }
                 else if (! isCut (b))   // scroll: Q
                 {
-                    setAsStep (Band::id (b, ParamID::q), juce::jlimit (0.1f, 18.0f, bp.q * std::pow (1.25f, step * (fine ? 1.0f : 4.0f))));
+                    const float q = juce::jlimit (0.1f, 18.0f, bp.q * std::pow (1.25f, step * (fine ? 1.0f : 4.0f)));
+                    if (duringDrag && (gestureBands >> b & 1u) != 0)
+                        setParam (Band::id (b, ParamID::q), q);   // already inside the drag's gesture
+                    else
+                        setAsStep (Band::id (b, ParamID::q), q);
                 }
             }
         });
     }
     params = processor.currentParams();
+    if (duringDrag)
+        rebaseline (mousePos);   // the drag continues from the new values
     repaint();
 }
 
@@ -1357,6 +1509,11 @@ void EqDisplay::showBandMenu (int band)
     m.addSeparator();
     m.addItem (3, "Type values...");
     m.addItem (2, "Reset band");
+    m.addSeparator();
+    const auto clip = clipboardBands();
+    const bool canPaste = ! clip.empty() && (Band::isEdge (band) ? clip.front().first == band : ! Band::isEdge (clip.front().first));
+    m.addItem (4, isSelected (band) && (selection & (selection - 1u)) != 0 ? "Copy selected bands" : "Copy band");
+    m.addItem (5, "Paste onto this band", canPaste);
 
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(),
                      [safe = juce::Component::SafePointer<EqDisplay> (this), band] (int r)
@@ -1366,6 +1523,13 @@ void EqDisplay::showBandMenu (int band)
                          if (r == 1)       d.setAsStep (Band::id (band, ParamID::on), d.params.bands[(size_t) band].on ? 0.0f : 1.0f);
                          else if (r == 2)  d.resetBand (band);
                          else if (r == 3)  d.openEntry (band, 0);
+                         else if (r == 4)  juce::SystemClipboard::copyTextToClipboard (d.bandsToText (d.isSelected (band) ? d.selection : (1u << band)));
+                         else if (r == 5)
+                         {
+                             const auto bands = d.clipboardBands();
+                             if (! bands.empty())
+                                 d.processor.history.performAsOneStep ([&] { d.applyBand (band, bands.front().second); });
+                         }
                          else if (r >= 10 && r <= 11) d.setAsStep (Band::id (band, ParamID::type), (float) (r - 10));
                          else if (r >= 20) d.setAsStep (Band::id (band, ParamID::slope), (float) (r - 20));
                      });
@@ -1379,11 +1543,20 @@ void EqDisplay::showBackgroundMenu()
     m.addSeparator();
     m.addItem (3, "Switch all bands off");
     m.addItem (4, "Reset all bands");
+    m.addSeparator();
+    m.addItem (5, "Copy all bands");
+    m.addItem (6, "Paste bands", ! clipboardBands().empty());
     m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMousePosition(),
                      [safe = juce::Component::SafePointer<EqDisplay> (this)] (int r)
                      {
                          if (safe == nullptr || r == 0) return;
                          auto& d = *safe;
+                         if (r == 5) juce::SystemClipboard::copyTextToClipboard (d.bandsToText ((1u << Band::numBands) - 1u));
+                         if (r == 6)
+                         {
+                             const auto bands = d.clipboardBands();
+                             d.processor.history.performAsOneStep ([&] { for (const auto& [b, bp] : bands) d.applyBand (b, bp); });
+                         }
                          if (r == 1)      { d.selection = (1u << Band::numBands) - 1u; d.setPrimary (d.selected >= 0 ? d.selected : 1); }
                          else if (r == 2) d.selectOnly (-1);
                          else if (r == 3)

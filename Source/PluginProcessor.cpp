@@ -33,6 +33,7 @@ void LumenProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     dryBuffer.setSize ((int) numCh, samplesPerBlock);
     coloration.prepare (sampleRate, (int) numCh, samplesPerBlock);
     coloration.setValue (colorationParam->load());
+    levels.prepare (sampleRate);
 
     mixSmoothed.reset (sampleRate, 0.05);
     activeSmoothed.reset (sampleRate, 0.03);
@@ -73,6 +74,9 @@ void LumenProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
             if (auto bpm = pos->getBpm())
                 router.setTempo (*bpm);
     router.process (buffer, settings);
+
+    // The display's live graph: the source against what the engines make (before Mix).
+    levels.push (dryBuffer.getArrayOfReadPointers(), buffer.getArrayOfReadPointers(), numOut, numSamples);
 
     // With every engine off Lumen is fully dry: the Mix control only applies while something is running.
     mixSmoothed.setTargetValue (mixParam->load() / 100.0f);

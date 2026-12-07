@@ -116,7 +116,13 @@ namespace rba::EditorSize
     public:
         static void attach (juce::AudioProcessorEditor& e, const juce::String& key)
         {
+           #if JUCE_WINDOWS
             new OnScreenCheck (e, key);   // deletes itself when done or when the editor goes away
+           #else
+            // On the Mac, initialScale() already measures the screen in the same points the host
+            // uses, so the opening size is right without a second resize after opening.
+            juce::ignoreUnused (e, key);
+           #endif
         }
 
         // Largest height (in the editor's own units) that still fits on the screen the editor is on,

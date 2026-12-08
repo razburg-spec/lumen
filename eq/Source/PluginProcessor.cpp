@@ -81,6 +81,7 @@ bool PrismProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
 
 void PrismProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    hostBypass.prepare (sampleRate, samplesPerBlock, juce::jmax (1, getMainBusNumOutputChannels()));
     engine.prepare (sampleRate, samplesPerBlock, getMainBusNumOutputChannels());
     sampleRateForDisplay.store (sampleRate);
     dryBuffer.setSize (juce::jmax (1, getMainBusNumOutputChannels()), samplesPerBlock);
@@ -124,6 +125,8 @@ void PrismProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
     juce::ScopedNoDenormals noDenormals;
     for (int ch = getTotalNumInputChannels(); ch < getTotalNumOutputChannels(); ++ch)
         buffer.clear (ch, 0, buffer.getNumSamples());
+    rba::HostBypass::sanitize (buffer);   // NaN / Inf from upstream never reach the DSP
+    hostBypass.begin (buffer, getTotalNumInputChannels());
 
     const int numSamples = buffer.getNumSamples();
     const bool unlicensed = licence->grant() != expectedGrant;
@@ -143,6 +146,7 @@ void PrismProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiB
         applyEvaluationGaps (buffer, numSamples);
     guard->noteBlock (numSamples, getSampleRate(), unlicensed, true);
     guard->process (buffer, guardVoice);
+    hostBypass.end (buffer, getLatencySamples(), hostBypassed);   // Linear Phase bypass stays in time
 }
 
 const std::vector<rba::state::Migration>& PrismProcessor::stateMigrations()

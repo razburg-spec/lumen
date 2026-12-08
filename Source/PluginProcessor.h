@@ -1,6 +1,7 @@
 #pragma once
 #include <rba/StateIO.h>
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <rba/HostBypass.h>
 #include "Parameters.h"
 #include "dsp/Router.h"
 #include "dsp/Coloration.h"

@@ -197,10 +197,11 @@ namespace Obsidian
         track.addCentredArc (c.x, c.y, arcR, arcR, 0.0f, startAngle, endAngle, true);
         g.setColour (juce::Colour (0xff1c1d22));
         g.strokePath (track, juce::PathStrokeType (arcW, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        if (v > 0.002f)
+        const float from = bipolar ? 0.5f * (startAngle + endAngle) : startAngle;
+        if (bipolar ? std::abs (v - 0.5f) > 0.002f : v > 0.002f)
         {
             juce::Path value;
-            value.addCentredArc (c.x, c.y, arcR, arcR, 0.0f, startAngle, angle, true);
+            value.addCentredArc (c.x, c.y, arcR, arcR, 0.0f, juce::jmin (from, angle), juce::jmax (from, angle), true);
             const auto col = enabled ? Colours::accent : Colours::faint;
             strokeGlow (g, value, col, arcW, size == Size::big ? 9.0f : 4.0f);
         }

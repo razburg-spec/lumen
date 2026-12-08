@@ -77,6 +77,7 @@ namespace Obsidian
         void setLabel (const juce::String& l) { label = l; repaint(); }
         void setValueText (std::function<juce::String (float)> f) { formatter = std::move (f); repaint(); }
         void setCaption (const juce::String& c) { caption = c; repaint(); }   // optional line under the value (big knob)
+        void setBipolar (bool b) { bipolar = b; repaint(); }   // value arc grows from the centre (e.g. a balance)
         juce::Rectangle<float> dialBounds() const;   // where the 3D knob sits (for the faceplate layout)
         float diameter() const;
 
@@ -88,6 +89,7 @@ namespace Obsidian
         APVTS& state;
         juce::String id, label, caption;
         Size size;
+        bool bipolar = false;
         std::function<juce::String (float)> formatter;
         std::unique_ptr<APVTS::SliderAttachment> attachment;
     };

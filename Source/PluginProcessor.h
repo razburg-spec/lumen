@@ -4,6 +4,7 @@
 #include "Parameters.h"
 #include "dsp/Router.h"
 #include "dsp/Coloration.h"
+#include "dsp/LevelScope.h"
 #include <rba/Activation.h>
 #include <rba/Guard.h>
 #include "ParamHistory.h"
@@ -42,7 +43,8 @@ public:
     static const std::vector<rba::state::Migration>& stateMigrations();
 
     juce::AudioProcessorValueTreeState apvts { *this, nullptr, "LumenState", createParameterLayout() };
-    ParamHistory history { *this };   // undo / redo of the user's edits (lives here so it survives closing the window)
+    ParamHistory history { *this };
+    LevelScope levels;                // live source / wet levels for the display (written on the audio thread)   // undo / redo of the user's edits (lives here so it survives closing the window)
 
     juce::SharedResourcePointer<rba::Activation> licence;
 

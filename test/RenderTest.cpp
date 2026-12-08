@@ -100,7 +100,8 @@ static Stats render (Host& h, Router::Settings st, const char* wavName, float se
 
 // Writes stereo impulse responses and CPU figures for analysis (test/analyse_ir.py).
 // Prints the wet loudness (pink-ish noise burst, 100 % wet) of every mode x era, for level matching.
-static int loudness()
+// Usage: RenderTest loudness [decay s]
+static int loudness (float decay = 2.5f)
 {
     constexpr double sr = 48000.0; constexpr int block = 256;
     for (int m = 0; m < 6; ++m)
@@ -108,11 +109,11 @@ static int loudness()
         std::printf ("mode %d:", m);
         for (int e = 0; e < 5; ++e)
         {
-            Host h; set (h, ParamID::revMode, (float) m); set (h, ParamID::revColor, (float) e);
+            Host h; set (h, ParamID::revMode, (float) m); set (h, ParamID::revColor, (float) e); set (h, ParamID::revDecay, decay);
             Router r; r.attach (h.apvts); r.setTempo (120.0); r.prepare ({ sr, (juce::uint32) block, 2 });
             juce::AudioBuffer<float> b (2, block); juce::Random rnd (7); float lp = 0.0f;
             double energy = 0, hiEnergy = 0; lumen::OnePole hp; hp.setCutoff (4000.0f, (float) sr);
-            for (int pos = 0; pos < (int) (4.0 * sr); pos += block)
+            for (int pos = 0; pos < (int) ((1.5 + 1.2 * decay) * sr); pos += block)
             {
                 for (int k = 0; k < block; ++k)
                 {
@@ -240,6 +241,81 @@ static int shimmerEnvelope (int argc, char** argv)
     return 0;
 }
 
+// Stereo impulse responses for every mode x era (100% wet), for tail analysis (test/tail_report.py).
+// Usage: RenderTest irs [decay s]
+static int irs (int argc, char** argv)
+{
+    constexpr double sr = 48000.0; constexpr int block = 256;
+    const float decay = argc > 2 ? (float) std::atof (argv[2]) : 2.5f;
+    for (int m = 0; m < 6; ++m)
+        for (int e = 0; e < 5; ++e)
+        {
+            Host h;
+            set (h, ParamID::revMode, (float) m); set (h, ParamID::revColor, (float) e); set (h, ParamID::revDecay, decay);
+            set (h, ParamID::revPreDelay, 0.0f); set (h, ParamID::revLowCut, 20.0f);
+            Router r; r.attach (h.apvts); r.setTempo (120.0); r.prepare ({ sr, (juce::uint32) block, 2 });
+            const int total = (int) ((decay * 1.5f + 0.5f) * sr);
+            juce::AudioBuffer<float> out (2, total), b (2, block);
+            for (int pos = 0; pos < total; pos += block)
+            {
+                const int n = juce::jmin (block, total - pos);
+                juce::AudioBuffer<float> v (b.getArrayOfWritePointers(), 2, n);
+                v.clear();
+                if (pos == 0) { v.setSample (0, 0, 1.0f); v.setSample (1, 0, 1.0f); }
+                r.process (v, { Router::Mode::Serial, false, false, true });
+                for (int ch = 0; ch < 2; ++ch) out.copyFrom (ch, pos, v, ch, 0, n);
+            }
+            char wn[64]; std::snprintf (wn, sizeof wn, "ir_m%d_e%d.wav", m, e);
+            juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile (wn);
+            f.deleteFile();
+            juce::WavAudioFormat wav;
+            if (auto os = std::unique_ptr<juce::OutputStream> (f.createOutputStream()))
+                if (auto w = std::unique_ptr<juce::AudioFormatWriter> (wav.createWriterFor (os.get(), sr, 2, 32, {}, 0)))
+                {
+                    os.release();
+                    w->writeFromAudioSampleBuffer (out, 0, total);
+                }
+        }
+    return 0;
+}
+
+// Renders a dry stereo WAV through the reverb at 100% wet with a factory-style setting.
+// Usage: RenderTest wet <in.wav> <out.wav> <mode> <era> <decay s> [size%] [preDelay ms] [lowCut Hz]
+static int wetRender (int argc, char** argv)
+{
+    if (argc < 7) return 1;
+    juce::AudioFormatManager fm; fm.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> rd (fm.createReaderFor (juce::File::getCurrentWorkingDirectory().getChildFile (argv[2])));
+    if (rd == nullptr) return 2;
+    const double sr = rd->sampleRate; constexpr int block = 256;
+    const int len = (int) rd->lengthInSamples, total = len + (int) (sr * 1.0);
+    juce::AudioBuffer<float> io (2, total); io.clear();
+    rd->read (&io, 0, len, 0, true, true);
+    Host h;
+    set (h, ParamID::revMode, (float) std::atof (argv[4])); set (h, ParamID::revColor, (float) std::atof (argv[5]));
+    set (h, ParamID::revDecay, (float) std::atof (argv[6]));
+    if (argc > 7) set (h, ParamID::revSize, (float) std::atof (argv[7]));
+    if (argc > 8) set (h, ParamID::revPreDelay, (float) std::atof (argv[8]));
+    if (argc > 9) set (h, ParamID::revLowCut, (float) std::atof (argv[9]));
+    Router r; r.attach (h.apvts); r.setTempo (120.0); r.prepare ({ sr, (juce::uint32) block, 2 });
+    for (int pos = 0; pos < total; pos += block)
+    {
+        const int n = juce::jmin (block, total - pos);
+        juce::AudioBuffer<float> v (io.getArrayOfWritePointers(), 2, pos, n);
+        r.process (v, { Router::Mode::Serial, false, false, true });
+    }
+    juce::File f = juce::File::getCurrentWorkingDirectory().getChildFile (argv[3]);
+    f.deleteFile();
+    juce::WavAudioFormat wav;
+    if (auto os = std::unique_ptr<juce::OutputStream> (f.createOutputStream()))
+        if (auto w = std::unique_ptr<juce::AudioFormatWriter> (wav.createWriterFor (os.get(), sr, 2, 24, {}, 0)))
+        {
+            os.release();
+            w->writeFromAudioSampleBuffer (io, 0, total);
+        }
+    return 0;
+}
+
 int main (int argc, char** argv)
 {
     juce::ScopedJuceInitialiser_GUI init;
@@ -248,7 +324,11 @@ int main (int argc, char** argv)
     if (argc > 1 && juce::String (argv[1]) == "shimmer")
         return shimmerEnvelope (argc, argv);
     if (argc > 1 && juce::String (argv[1]) == "loudness")
-        return loudness();
+        return loudness (argc > 2 ? (float) std::atof (argv[2]) : 2.5f);
+    if (argc > 1 && juce::String (argv[1]) == "irs")
+        return irs (argc, argv);
+    if (argc > 1 && juce::String (argv[1]) == "wet")
+        return wetRender (argc, argv);
     int failures = 0;
     auto check = [&] (const char* name, Stats s, bool expectTail)
     {

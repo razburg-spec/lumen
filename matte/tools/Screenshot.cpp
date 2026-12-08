@@ -1,9 +1,11 @@
 // Renders the Matte interface to image files, for previews, the website and layout checks.
-// Usage: MatteScreenshot <out-dir> [activate]
+// Usage: MatteScreenshot <out-dir> [activate | sizetest]
+// sizetest: opens the editor, resizes it, closes and reopens it, and checks the size was kept.
 #include "../Source/PluginProcessor.h"
 #include "../Source/PluginEditor.h"
 #include <rba/ActivationPanel.h>
 #include <random>
+#include <iostream>
 
 static bool keepActivation = false;
 
@@ -45,6 +47,23 @@ int main (int argc, char** argv)
     const double sr = 48000.0;
     proc->setPlayConfigDetails (2, 2, sr, 512);
     proc->prepareToPlay (sr, 512);
+    if (argc > 2 && juce::String (argv[2]) == "sizetest")
+    {
+        int first = 0, chosen = 0, reopened = 0;
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> e (proc->createEditor());
+            first = e->getWidth();
+            e->setSize (juce::roundToInt (first * 0.8), juce::roundToInt (e->getHeight() * 0.8));
+            chosen = e->getWidth();
+        }
+        {
+            std::unique_ptr<juce::AudioProcessorEditor> e (proc->createEditor());
+            reopened = e->getWidth();
+        }
+        std::cout << "first open " << first << " px, resized to " << chosen << " px, reopened at " << reopened << " px" << std::endl;
+        return std::abs (reopened - chosen) <= 2 ? 0 : 1;
+    }
+
     std::unique_ptr<juce::AudioProcessorEditor> editor (proc->createEditor());
     editor->setSize (MatteView::designWidth, MatteView::designHeight);
 
@@ -104,6 +123,8 @@ int main (int argc, char** argv)
     if (auto layout = juce::SystemStats::getEnvironmentVariable ("MATTE_LAYOUT_JSON", {}); layout.isNotEmpty())
         if (auto* view = findView (*editor))
             juce::File (layout).replaceWithText (view->layoutJson());
+    if (auto* w = std::getenv ("SHOT_WIDTH"))   // the real size on a screen (e.g. 937 = 62 percent of a 1512 pt Mac)
+        editor->setSize (juce::String (w).getIntValue(), juce::roundToInt (juce::String (w).getIntValue() * (double) MatteView::designHeight / MatteView::designWidth));
     for (float scale : { 1.0f, 2.0f })
     {
         auto img = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);

@@ -7,6 +7,7 @@
 #include <rba/StateIO.h>
 #include <rba/Activation.h>
 #include <rba/Guard.h>
+#include <rba/HostBypass.h>
 
 class VelumProcessor : public juce::AudioProcessor,
                        private juce::AsyncUpdater
@@ -20,6 +21,13 @@ public:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     using AudioProcessor::processBlock;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // Host bypass: the DSP keeps running, the output is the input delayed by the latency (rba::HostBypass).
+    void processBlockBypassed (juce::AudioBuffer<float>& b, juce::MidiBuffer& m) override
+    {
+        hostBypassed = true;
+        processBlock (b, m);
+        hostBypassed = false;
+    }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -65,6 +73,8 @@ private:
     VelumEngine engine;
     rba::GainReductionMeter* hostGrMeter = nullptr;   // owned by the processor (addParameter)
     std::atomic<int> wantedLatency { 0 };
+    rba::HostBypass hostBypass;
+    bool hostBypassed = false;
     bool autoLearnTried = false;
 
     // Until Velum is activated on this computer, the track passes unprocessed for 1.5 s every 40 s.

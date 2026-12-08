@@ -1,6 +1,7 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "Theme.h"
+#include <rba/ProSlider.h>
 
 using APVTS = juce::AudioProcessorValueTreeState;
 
@@ -22,7 +23,7 @@ public:
     // Recolour the arc and the hover value (the compressor follows the selected character).
     void setAccent (juce::Colour);
 
-    juce::Slider slider;
+    rba::ProSlider slider;   // Shift = fine, Cmd/Ctrl-click = default, double-click = type (Pro Tools: its own keys)
 
 private:
     juce::String valueText() const;

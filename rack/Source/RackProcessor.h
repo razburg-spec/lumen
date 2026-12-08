@@ -49,6 +49,14 @@ public:
     bool isBusesLayoutSupported (const BusesLayout&) const override;
     using AudioProcessor::processBlock;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // Host bypass of the whole rack: every unit runs in its own latency-compensated bypass, so the
+    // track stays in time (the rack keeps reporting the same latency) and switching crossfades.
+    void processBlockBypassed (juce::AudioBuffer<float>& b, juce::MidiBuffer& m) override
+    {
+        hostBypassed = true;
+        processBlock (b, m);
+        hostBypassed = false;
+    }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -82,13 +90,22 @@ private:
     void prepareUnits();
 
     std::vector<std::unique_ptr<RackUnit>> units;
-    std::array<std::atomic<int>, 8> order {};
+    // Processing order, packed 4 bits per slot into one word so the audio thread always reads a
+    // whole, consistent order (a reorder can never make it run one unit twice and skip another).
+    std::atomic<juce::uint32> packedOrder { 0 };
+    void storeOrder (const std::vector<int>& o)
+    {
+        juce::uint32 w = 0;
+        for (size_t i = 0; i < o.size() && i < 8; ++i)
+            w |= (juce::uint32) (o[i] & 0xf) << (4 * i);
+        packedOrder.store (w);
+    }
+    static int slotOf (juce::uint32 w, size_t k) { return (int) ((w >> (4 * k)) & 0xf); }
     std::vector<juce::AudioParameterBool*> bypassParams;   // per unit, automatable
     std::vector<UnitParameter*> unitParams;
-    std::vector<juce::AudioBuffer<float>> bypassDelay;
-    std::vector<int> bypassPos;
     rba::GainReductionMeter* hostGrMeter = nullptr;
     std::atomic<int> wantedLatency { 0 };
+    bool hostBypassed = false;
     double rate = 48000.0;
     int blockSize = 512;
 

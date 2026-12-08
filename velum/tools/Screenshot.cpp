@@ -109,6 +109,8 @@ int main (int argc, char** argv)
         if (view != nullptr)
             juce::File (layoutOut).replaceWithText (view->layoutJson());
 
+    if (auto* w = std::getenv ("SHOT_WIDTH"))   // the real size on a screen (e.g. 937 = 62 percent of a 1512 pt Mac)
+        editor->setSize (juce::String (w).getIntValue(), juce::roundToInt (juce::String (w).getIntValue() * (double) VelumView::designHeight / VelumView::designWidth));
     for (float scale : { 1.0f, 2.0f })
     {
         auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, scale);

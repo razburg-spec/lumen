@@ -460,8 +460,8 @@ KeelEditor::KeelEditor (KeelProcessor& p)
         c->setFixedAspectRatio (aspect);
     // Opening size follows the shared rule for all plug-ins (rba/EditorSize.h); the size the user last
     // set always wins.
-    openScale = rba::EditorSize::initialScale ("Keel", KeelView::designWidth, KeelView::designHeight, 0.5f, 3.0f, p.wrapperType);
-    rba::EditorSize::OnScreenCheck::attach (*this, "Keel");
+    openScale = rba::EditorSize::initialScale (sizeKey, KeelView::designWidth, KeelView::designHeight, 0.5f, 3.0f, p.wrapperType);
+    rba::EditorSize::OnScreenCheck::attach (*this, sizeKey);
     setSize (juce::roundToInt (KeelView::designWidth * openScale), juce::roundToInt (KeelView::designHeight * openScale));
 
     startTimerHz (60);
@@ -470,8 +470,8 @@ KeelEditor::KeelEditor (KeelProcessor& p)
 KeelEditor::~KeelEditor()
 {
     const float s = (float) getWidth() / (float) KeelView::designWidth;
-    if (std::abs (s - openScale) > 0.01f)
-        rba::EditorSize::rememberScale ("Keel", s);
+    if (openScale > 0.0f && std::abs (s - openScale) > 0.01f)
+        rba::EditorSize::rememberScale (sizeKey, s);
     view.setLookAndFeel (nullptr);
 }
 
@@ -479,6 +479,7 @@ void KeelEditor::resized()
 {
     const auto scale = (float) getWidth() / (float) KeelView::designWidth;
     view.setTransform (juce::AffineTransform::scale (scale));
-    if (scale > 0.0f && std::abs (scale - openScale) > 0.01f)
-        rba::EditorSize::rememberScaleSoon ("Keel", scale);
+    // Remember a size the user picked, never the sizes the window passes through while it is being built.
+    if (scale > 0.0f && openScale > 0.0f && std::abs (scale - openScale) > 0.01f)
+        rba::EditorSize::rememberScaleSoon (sizeKey, scale);
 }

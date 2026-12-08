@@ -84,7 +84,10 @@ private:
     juce::TooltipWindow tooltips { this, 600 };
     KeelView view;
 
-    float openScale = 1.0f;   // the scale the window opened at (see rba/EditorSize.h)
+    // Saved-size key. Keel 0.1.0 stored the 0.5x minimum under "Keel" while its window was being built,
+    // so it always reopened at 640x430; a new key leaves that bogus value behind.
+    static constexpr const char* sizeKey = "KeelWindow";
+    float openScale = 0.0f;   // the scale the window opened at (0 until it has opened: nothing is remembered before)
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (KeelEditor)
 };

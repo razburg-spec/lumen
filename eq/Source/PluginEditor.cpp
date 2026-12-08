@@ -274,7 +274,9 @@ PrismEditor::PrismEditor (PrismProcessor& p)
         c->setFixedAspectRatio (aspect);
     // Opens large (or at the size the user last chose), so knobs and text are easy to read.
     openScale = rba::EditorSize::initialScale ("Prism", PrismView::designWidth, PrismView::designHeight, 0.6f, 3.0f, p.wrapperType);
+   #if JUCE_WINDOWS   // Pro Tools on Windows only: on the Mac the opening size stays as in 1.1.0 / 0.1.8 / 0.5.1
     rba::EditorSize::OnScreenCheck::attach (*this, "Prism");
+   #endif
     setSize (juce::roundToInt (PrismView::designWidth * openScale), juce::roundToInt (PrismView::designHeight * openScale));
 
     startTimerHz (60);

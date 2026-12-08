@@ -1,5 +1,6 @@
 #pragma once
 #include <juce_audio_processors/juce_audio_processors.h>
+#include <rba/HostBypass.h>
 #include "Parameters.h"
 #include "dsp/PrismEngine.h"
 #include "ParamHistory.h"
@@ -19,6 +20,13 @@ public:
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     using AudioProcessor::processBlock;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    // Host bypass: the EQ keeps running, the output is the input delayed by the latency (rba::HostBypass).
+    void processBlockBypassed (juce::AudioBuffer<float>& b, juce::MidiBuffer& m) override
+    {
+        hostBypassed = true;
+        processBlock (b, m);
+        hostBypassed = false;
+    }
 
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
@@ -63,6 +71,8 @@ public:
     double getEngineSampleRate() const { return sampleRateForDisplay.load(); }
 
 private:
+    rba::HostBypass hostBypass;
+    bool hostBypassed = false;
     void handleAsyncUpdate() override;   // reports the latency to the host when Linear Phase changes
     void updateLatency();
 

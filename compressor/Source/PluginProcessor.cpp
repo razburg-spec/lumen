@@ -70,6 +70,7 @@ void ChromaProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     auto main = getBusBuffer (buffer, true, 0);
     for (int ch = getMainBusNumInputChannels(); ch < getMainBusNumOutputChannels(); ++ch)
         main.clear (ch, 0, numSamples);
+    rba::HostBypass::sanitize (buffer);   // NaN / Inf from upstream (side-chain included) never reach the DSP
 
     const bool unlicensed = licence->grant() != expectedGrant;
     if (unlicensed)

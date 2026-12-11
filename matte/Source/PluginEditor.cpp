@@ -142,7 +142,9 @@ MatteView::MatteView (MatteProcessor& p)
 
     addChildComponent (update);
     update.onVisibilityChanged = [this] { resized(); repaint(); };
-    addAndMakeVisible (licenceBadge);
+    // Test builds (evaluation off) cannot be activated on the site yet: no Activate badge, no panel.
+    addChildComponent (licenceBadge);
+    licenceBadge.setVisible (RBA_EVALUATION_GAPS);
     licenceBadge.onClick = [this] { showActivation (true); };
     if (RBA_EVALUATION_GAPS && ! licence.isActivated())
         showActivation (true);

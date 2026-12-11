@@ -13,6 +13,10 @@ struct ActivationStyle
                  accent { 0xff6f9cff }, accentTop { 0xff1a4fc4 }, accentBottom { 0xff11287a },
                  highlight { 0xff8ddcff }, warning { 0xffffb45e };
     std::function<void (juce::Graphics&, juce::Rectangle<float>)> drawLogo;   // optional brand mark
+    // Optional button shape (e.g. the Obsidian 3D keys): paints the body and returns the area for the text.
+    // Left empty, buttons are the default rounded pills.
+    std::function<juce::Rectangle<float> (juce::Graphics&, juce::Rectangle<float> bounds, bool highlighted, bool down,
+                                          bool lit, juce::Colour tint)> paintButtonBody;
 };
 
 // Rounded action button: filled in the accent colour (primary) or outlined.

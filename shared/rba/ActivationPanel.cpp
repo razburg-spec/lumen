@@ -38,6 +38,15 @@ void ActivationButton::paintButton (juce::Graphics& g, bool highlighted, bool do
     const auto corner = r.getHeight() * 0.5f;
     const auto alpha = isEnabled() ? 1.0f : 0.45f;
 
+    if (style.paintButtonBody)
+    {
+        auto face = style.paintButtonBody (g, r, highlighted && isEnabled(), down, primary, style.accent);
+        g.setColour ((primary ? juce::Colours::white : style.text).withAlpha (alpha));
+        g.setFont (font (14.0f, true));
+        g.drawText (getButtonText(), face, juce::Justification::centred, false);
+        return;
+    }
+
     if (primary)
     {
         const auto top = style.accentTop.brighter (highlighted ? 0.25f : 0.1f);
@@ -90,9 +99,17 @@ void ActivationBadge::refresh()
     repaint();
 }
 
-void ActivationBadge::paintButton (juce::Graphics& g, bool highlighted, bool)
+void ActivationBadge::paintButton (juce::Graphics& g, bool highlighted, bool down)
 {
     const auto r = getLocalBounds().toFloat().reduced (0.5f);
+    if (style.paintButtonBody)
+    {
+        auto face = style.paintButtonBody (g, r, highlighted, down, false, colour);
+        g.setColour (colour);
+        g.setFont (font (10.5f, true).withExtraKerningFactor (0.12f));
+        g.drawText (text, face, juce::Justification::centred, false);
+        return;
+    }
     const auto corner = r.getHeight() * 0.5f;
     g.setColour (colour.withAlpha (highlighted ? 0.22f : 0.12f));
     g.fillRoundedRectangle (r, corner);

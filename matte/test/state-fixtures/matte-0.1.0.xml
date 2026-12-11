@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<MatteState rbaStateVersion="1" rbaPluginVersion="0.1.0">
+  <PARAM id="autoGain" value="0.0"/>
+  <PARAM id="balance" value="8.0"/>
+  <PARAM id="brightnessKeep" value="0.0"/>
+  <PARAM id="delta" value="1.0"/>
+  <PARAM id="depth" value="7.599999904632568"/>
+  <PARAM id="focus" value="77.0"/>
+  <PARAM id="learnLength" value="0.0"/>
+  <PARAM id="mix" value="87.0"/>
+  <PARAM id="output" value="3.100000381469727"/>
+  <PARAM id="phase" value="0.0"/>
+  <PARAM id="rangeHigh" value="60.0"/>
+  <PARAM id="rangeLow" value="300.0000305175781"/>
+  <PARAM id="sidechain" value="0.0"/>
+  <PARAM id="speed" value="21.0"/>
+  <PARAM id="stereo" value="0.0"/>
+  <PARAM id="toneProtect" value="1.0"/>
+  <PARAM id="transientProtect" value="0.0"/>
+</MatteState>
